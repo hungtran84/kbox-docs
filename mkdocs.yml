@@ -1,0 +1,95 @@
+site_name: kbox Docs
+site_description: Tài liệu thiết kế và lộ trình của kbox (k8s base sandbox), nền tảng lab Kubernetes thực hành
+site_url: https://hungtran84.github.io/kbox-docs/
+repo_url: https://github.com/hungtran84/kbox-docs
+repo_name: hungtran84/kbox-docs
+edit_uri: edit/main/docs/
+copyright: Copyright &copy; 2026 Hưng Trần
+
+theme:
+  name: material
+  language: vi
+  palette:
+    - media: "(prefers-color-scheme: light)"
+      scheme: default
+      primary: indigo
+      accent: indigo
+      toggle:
+        icon: material/weather-night
+        name: Chuyển sang chế độ tối
+    - media: "(prefers-color-scheme: dark)"
+      scheme: slate
+      primary: indigo
+      accent: indigo
+      toggle:
+        icon: material/weather-sunny
+        name: Chuyển sang chế độ sáng
+  features:
+    - navigation.tabs
+    - navigation.tabs.sticky
+    - navigation.sections
+    - navigation.indexes
+    - navigation.top
+    - navigation.footer
+    - toc.follow
+    - search.suggest
+    - search.highlight
+    - content.code.copy
+    - content.tabs.link
+
+validation:
+  links:
+    anchors: warn
+
+plugins:
+  - search
+
+markdown_extensions:
+  - admonition
+  - attr_list
+  - md_in_html
+  - tables
+  - toc:
+      permalink: true
+  - pymdownx.details
+  - pymdownx.highlight:
+      anchor_linenums: true
+  - pymdownx.inlinehilite
+  - pymdownx.snippets
+  - pymdownx.tabbed:
+      alternate_style: true
+  - pymdownx.tasklist:
+      custom_checkbox: true
+  - pymdownx.superfences:
+      custom_fences:
+        - name: mermaid
+          class: mermaid
+          format: !!python/name:pymdownx.superfences.fence_code_format
+
+nav:
+  - Trang chủ: index.md
+  - Kiến trúc:
+      - architecture/overview.md
+      - architecture/components.md
+      - architecture/access-mode.md
+      - architecture/networking-security.md
+      - architecture/storage.md
+      - architecture/capacity.md
+  - Operator:
+      - operator/labsession-crd.md
+      - operator/lifecycle.md
+  - Lộ trình: roadmap.md
+  - ADR:
+      - adr/index.md
+      - adr/0001-vcluster-runtime.md
+      - adr/0002-cilium-cni-and-network-policy.md
+      - adr/0003-single-gateway-single-origin.md
+      - adr/0004-port-forward-phase1.md
+      - adr/0005-emptydir-vs-ceph.md
+      - adr/0006-go-operator-labsession.md
+      - adr/0007-resourcequota-priorityclass.md
+      - adr/0008-pss-restricted-kyverno.md
+      - adr/0009-terminal-bastion-jwt.md
+      - adr/0010-tech-stack.md
+      - adr/0011-product-name-and-domain.md
+  - Câu hỏi mở: open-questions.md
