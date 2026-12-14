@@ -1,42 +1,42 @@
-# Ước tính sức chứa (192GB RAM)
+# Capacity estimate (192GB RAM)
 
-!!! warning "Đây là phép tính, chưa phải số đo"
-    Các con số dưới đây suy ra từ giả định ghi rõ. Cần đo thực tế bằng vài lab mẫu rồi chỉnh lại.
+!!! warning "These are calculations, not measurements"
+    The numbers below are derived from the assumptions stated here. They need to be measured with a few sample labs and then adjusted.
 
-## Giả định
+## Assumptions
 
-- 3 node cấu hình bằng nhau (~64GB RAM mỗi node).
-- Giữ lại 25% (48GB) cho hệ điều hành, K3s, Cilium + Hubble, Ceph, CNPG, Redis, FE/BE/Gateway, Registry và monitoring.
-- Phần còn lại **144GB là vùng Sandbox**, khớp với trần 75% ở [Mạng và bảo mật](networking-security.md).
-- Mức dùng trung bình mỗi lab (control plane vCluster, Bastion và Pod lỗi) giả định ~1 đến 1,5GB. Request thấp hơn limit 3Gi vì phần lớn thời gian user đọc đề và gõ lệnh.
+- 3 nodes with identical specs (~64GB RAM each).
+- 25% (48GB) is reserved for the OS, K3s, Cilium + Hubble, Ceph, CNPG, Redis, FE/BE/Gateway, registry and monitoring.
+- The remaining **144GB is the sandbox pool**, matching the 75% cap in [Networking and security](networking-security.md).
+- Average usage per lab (vCluster control plane, Bastion and broken Pods) is assumed to be ~1 to 1.5GB. Requests are lower than the 3Gi limit because most of the time users read instructions and type commands.
 
-## Bảng tính
+## Calculations
 
-| Kịch bản | Phép tính | Kết quả | Nhận xét |
+| Scenario | Calculation | Result | Notes |
 | --- | --- | --- | --- |
-| Ngân sách RAM mỗi lab ở 80 lab | 144GB / 80 | 1,8GB | Thoải mái |
-| Ngân sách RAM mỗi lab ở 100 lab | 144GB / 100 | 1,44GB | Vừa đủ nếu trung bình ~1,4GB |
-| Ngân sách RAM mỗi lab ở 120 lab | 144GB / 120 | 1,2GB | Chỉ ổn nếu trung bình thực tế ≤ 1,2GB |
-| Số lab tối đa nếu trung bình 1,5GB | 144GB / 1,5GB | ~96 lab | Không đạt 120 |
-| Số lab tối đa nếu trung bình 1GB | 144GB / 1GB | ~144 lab | Dư cho 120 lab |
-| Tất cả lab chạm limit 3Gi | 144GB / 3Gi | ~48 lab | **Trường hợp xấu nhất**, chỉ tránh được nhờ overcommit và idle-destroy |
-| Mất 1 node (còn ~128GB, 75% = 96GB) | 96GB / 1,2GB | ~80 lab | Mức chịu lỗi: 80 lab chịu được mất 1 node, 120 lab cần đủ 3 node |
-| Overhead vCluster ở 120 lab | 120 x 0,2 đến 0,35GB | 24 đến 42GB | Đã nằm trong ngân sách mỗi lab, chiếm khoảng 17 đến 29% vùng 144GB |
-| Warm Pool 5 vCluster standby | 5 x 0,2 đến 0,35GB | ~1 đến 1,75GB | Không đáng kể |
-| Lab KubeVirt (Phase 3) | 144GB / 2 đến 4GB | 36 đến 72 VM | Giới hạn riêng cho loại lab này |
+| RAM budget per lab at 80 labs | 144GB / 80 | 1.8GB | Comfortable |
+| RAM budget per lab at 100 labs | 144GB / 100 | 1.44GB | Just enough if the average is ~1.4GB |
+| RAM budget per lab at 120 labs | 144GB / 120 | 1.2GB | Only fine if the real average is ≤ 1.2GB |
+| Maximum labs at an average of 1.5GB | 144GB / 1.5GB | ~96 labs | Does not reach 120 |
+| Maximum labs at an average of 1GB | 144GB / 1GB | ~144 labs | Headroom for 120 labs |
+| All labs hit the 3Gi limit | 144GB / 3Gi | ~48 labs | **Worst case**, only avoided through overcommit and idle-destroy |
+| Loss of 1 node (~128GB left, 75% = 96GB) | 96GB / 1.2GB | ~80 labs | Fault tolerance: 80 labs survive losing 1 node, 120 labs need all 3 nodes |
+| vCluster overhead at 120 labs | 120 x 0.2 to 0.35GB | 24 to 42GB | Already included in the per-lab budget, about 17 to 29% of the 144GB pool |
+| Warm pool of 5 standby vClusters | 5 x 0.2 to 0.35GB | ~1 to 1.75GB | Negligible |
+| KubeVirt labs (Phase 3) | 144GB / 2 to 4GB | 36 to 72 VMs | Separate limit for this lab type |
 
-## Các ràng buộc ngoài RAM
+## Constraints beyond RAM
 
-### Pod: giới hạn max-pods
+### Pods: the max-pods limit
 
-Giới hạn `max-pods` mặc định của kubelet là **110 mỗi node**. Quota cho phép 20 Pod mỗi lab, thực tế giả định trung bình ~8 Pod host mỗi lab (vCluster, CoreDNS, Bastion, workload đồng bộ xuống). 120 lab là ~960 Pod, trong khi 3 node x 110 chỉ có 330. Cần nâng `max-pods` của kubelet và kiểm tra dải Pod CIDR mỗi node của Cilium (mặc định /24 chỉ có 254 IP).
+The kubelet default `max-pods` is **110 per node**. The quota allows 20 Pods per lab; in practice an average of ~8 host pods per lab is assumed (vCluster, CoreDNS, Bastion, synced-down workloads). 120 labs means ~960 pods, while 3 nodes x 110 only provide 330. The kubelet `max-pods` must be raised and the per-node pod CIDR range of Cilium checked (the default /24 only has 254 IPs).
 
 ### Disk
 
-`ephemeral-storage` 4Gi x 120 lab là **480Gi** trên disk node. emptyDir và log nằm trên disk cục bộ của node, chưa tính layer image. Chưa biết dung lượng disk mỗi node nên cần xác nhận.
+`ephemeral-storage` of 4Gi x 120 labs is **480Gi** on node disk. emptyDir and logs live on the node's local disk, excluding image layers. The disk size per node is unknown and needs to be confirmed.
 
 ### CPU
 
-Chưa có số core để kết luận. Giả định mỗi lab dùng thực tế ~0,5 đến 1 vCPU, tức 60 đến 120 vCPU ở 120 lab. Quota limit 2 CPU x 120 là 240 vCPU nên dựa vào overcommit. Cần biết tổng số core của 3 node.
+There is no core count yet to draw a conclusion. Each lab is assumed to actually use ~0.5 to 1 vCPU, i.e. 60 to 120 vCPU at 120 labs. The quota limit of 2 CPU x 120 is 240 vCPU, so this relies on overcommit. The total core count of the 3 nodes is needed.
 
-Ba mục trên đều là câu hỏi mở, xem [Câu hỏi mở](../open-questions.md).
+All three items above are open questions; see [Open questions](../open-questions.md).

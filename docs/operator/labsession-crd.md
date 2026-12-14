@@ -1,15 +1,15 @@
-# CRD LabSession
+# LabSession CRD
 
-CRD `LabSession` tách hoàn toàn lớp Web/API khỏi lớp điều phối hạ tầng. Backend chỉ tạo đối tượng này; Go Operator (controller-runtime) lo tạo Namespace, vCluster (emptyDir), Bastion Pod, CiliumNetworkPolicy, ResourceQuota và tự xoá đúng sau **7200 giây** hoặc khi idle **1800 giây**. Xem [ADR 0006](../adr/0006-go-operator-labsession.md).
+The `LabSession` CRD fully separates the web/API layer from the infrastructure orchestration layer. The backend only creates this object; the Go operator (controller-runtime) creates the Namespace, vCluster (emptyDir), Bastion pod, CiliumNetworkPolicy and ResourceQuota, and deletes them on time after **7200 seconds** or after **1800 seconds** idle. See [ADR 0006](../adr/0006-go-operator-labsession.md).
 
 - API group: `kbox.trykbox.com`, version `v1alpha1`, kind `LabSession`
-- Phạm vi: namespaced, các đối tượng nằm trong namespace `lab-control-plane`
-- Mỗi lab chạy trong một namespace sandbox riêng (ví dụ `lab-9f2a`)
+- Scope: namespaced, objects live in the `lab-control-plane` namespace
+- Each lab runs in its own sandbox namespace (for example `lab-9f2a`)
 
-!!! note "Đổi tên API group"
-    Thiết kế gốc (IT Lab) dùng group `lab.platform.io` và label `lab.platform.io/role`. Khi đổi tên sản phẩm sang kbox, group là `kbox.trykbox.com` và label là `kbox.trykbox.com/role`. Group nằm trong domain `trykbox.com` (sẽ là domain công khai về sau); đây là quy ước đặt tên, không cần domain phải public.
+!!! note "API group rename"
+    The original design (IT Lab) used the group `lab.platform.io` and the label `lab.platform.io/role`. When the product was renamed to kbox, the group became `kbox.trykbox.com` and the label `kbox.trykbox.com/role`. The group sits under the `trykbox.com` domain (the future public domain); this is a naming convention and does not require the domain to be public.
 
-## Ví dụ đối tượng
+## Example object
 
 ```yaml
 apiVersion: kbox.trykbox.com/v1alpha1
@@ -20,12 +20,12 @@ metadata:
 spec:
   userId: "u1042"
   labId: "k8s-debug-crashloop-01"
-  runtime: "vcluster"          # Mặc định. "kubevirt" chỉ bật ở Phase 3 cho bài lab cấp Node/OS
-  ttlSeconds: 7200             # Tự động hủy sau 2 giờ
-  idleTimeoutSeconds: 1800     # Hủy sớm nếu không tương tác 30 phút
-  storage: "emptyDir"          # Không cấp Ceph PVC cho từng lab
+  runtime: "vcluster"          # Default. "kubevirt" is only enabled in Phase 3 for node/OS-level labs
+  ttlSeconds: 7200             # Automatically destroyed after 2 hours
+  idleTimeoutSeconds: 1800     # Destroyed early after 30 minutes without interaction
+  storage: "emptyDir"          # No Ceph PVC is provisioned per lab
   networkProfile: "restricted-egress"   # CiliumNetworkPolicy default-deny + FQDN allowlist
-  resources:                   # Áp vào ResourceQuota của namespace lab
+  resources:                   # Applied to the ResourceQuota of the lab namespace
     cpuLimit: "2"
     memoryLimit: "3Gi"
     ephemeralStorage: "4Gi"
@@ -38,45 +38,45 @@ status:
   checksPassed: false
 ```
 
-## Các trường
+## Fields
 
-| Trường | Ý nghĩa |
+| Field | Meaning |
 | --- | --- |
-| `spec.userId` | User sở hữu lab (từ API & Auth) |
-| `spec.labId` | Tên bài lab, trỏ tới thư mục trong repo nội dung lab (YAML trong Git) |
-| `spec.runtime` | `vcluster` (mặc định) hoặc `kubevirt` (chỉ Phase 3) |
-| `spec.ttlSeconds` | Thời gian sống tối đa, mặc định 7200 (2 giờ) |
-| `spec.idleTimeoutSeconds` | Huỷ sớm nếu không tương tác, mặc định 1800 (30 phút) |
-| `spec.storage` | `emptyDir`, không cấp Ceph PVC cho từng lab |
+| `spec.userId` | User who owns the lab (from API & Auth) |
+| `spec.labId` | Lab name, referring to a folder in the lab content repo (YAML in Git) |
+| `spec.runtime` | `vcluster` (default) or `kubevirt` (Phase 3 only) |
+| `spec.ttlSeconds` | Maximum lifetime, default 7200 (2 hours) |
+| `spec.idleTimeoutSeconds` | Destroy early if there is no interaction, default 1800 (30 minutes) |
+| `spec.storage` | `emptyDir`, no Ceph PVC per lab |
 | `spec.networkProfile` | `restricted-egress`: CiliumNetworkPolicy default-deny + FQDN allowlist |
-| `spec.resources` | Giá trị áp vào ResourceQuota: `cpuLimit`, `memoryLimit`, `ephemeralStorage`, `maxPods` (xem [ResourceQuota](../architecture/networking-security.md#priorityclass-va-resourcequota)) |
+| `spec.resources` | Values applied to the ResourceQuota: `cpuLimit`, `memoryLimit`, `ephemeralStorage`, `maxPods` (see [ResourceQuota](../architecture/networking-security.md#priorityclass-and-resourcequota)) |
 | `status.phase` | `Pending`, `Provisioning`, `Ready`, `Expiring`, `Deleted` |
-| `status.sandboxNamespace` | Namespace sandbox của lab |
-| `status.claimedFromWarmPool` | `true` nếu lab lấy từ Warm Pool (khởi tạo dưới 3 giây) |
-| `status.expiresAt` | Thời điểm hết hạn |
-| `status.checksPassed` | Kết quả của lần Verify gần nhất |
+| `status.sandboxNamespace` | Sandbox namespace of the lab |
+| `status.claimedFromWarmPool` | `true` if the lab was claimed from the warm pool (provisioning under 3 seconds) |
+| `status.expiresAt` | Expiration time |
+| `status.checksPassed` | Result of the latest Verify |
 
-## Pha trạng thái
+## Phases
 
 ```mermaid
 stateDiagram-v2
     [*] --> Pending
     Pending --> Provisioning
     Provisioning --> Ready
-    Ready --> Expiring: hết TTL 2h, idle 30m, hoặc user bấm Stop
+    Ready --> Expiring: TTL 2h expired, idle 30m, or user clicks Stop
     Expiring --> Deleted
     Deleted --> [*]
 ```
 
-## Operator quản lý những gì
+## What the operator manages
 
-Với mỗi LabSession, Operator tạo hoặc nhận từ Warm Pool:
+For each LabSession, the operator creates (or claims from the warm pool):
 
-- Namespace sandbox (PSS restricted, label cho Kyverno)
-- vCluster (emptyDir, không PVC)
-- Bastion Pod với kubeconfig trỏ vào vCluster
-- Bộ CiliumNetworkPolicy (workload egress, vCluster control plane, bastion ingress)
-- ResourceQuota (và LimitRange) theo `spec.resources`, PriorityClass `lab-sandbox`
-- Grader Job khi user bấm Verify
+- Sandbox namespace (PSS restricted, labels for Kyverno)
+- vCluster (emptyDir, no PVC)
+- Bastion pod with a kubeconfig pointing to the vCluster
+- CiliumNetworkPolicy set (workload egress, vCluster control plane, bastion ingress)
+- ResourceQuota (and LimitRange) based on `spec.resources`, PriorityClass `lab-sandbox`
+- Grader Job when the user clicks Verify
 
-Khi hết hạn, Operator xoá Namespace và vCluster; emptyDir mất theo Pod nên không có PVC để dọn.
+On expiry, the operator deletes the Namespace and vCluster; emptyDir disappears with the pods, so there is no PVC to clean up.

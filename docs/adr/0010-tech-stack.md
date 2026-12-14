@@ -1,43 +1,43 @@
-# ADR 0010: Tech stack: Next.js + xterm.js, OIDC bằng Go hoặc Auth.js, CNPG PostgreSQL + Redis, nội dung lab bằng YAML trong Git
+# ADR 0010: Tech stack: Next.js + xterm.js, OIDC in Go or Auth.js, CNPG PostgreSQL + Redis, lab content as YAML in Git
 
-- **Trạng thái:** Accepted
-- **Ngày:** 2026-12-14
-- **Người quyết định:** Hưng Trần
+- **Status:** Accepted
+- **Date:** 2026-12-14
+- **Decided by:** Hưng Trần
 
-## Bối cảnh
+## Context
 
-MVP cần ra nhanh, nhẹ RAM, dễ thêm bài lab mới và vận hành đồng nhất trên K3s.
+The MVP needs to ship quickly, be light on RAM, make adding new labs easy and be operated uniformly on K3s.
 
-## Các yếu tố quyết định
+## Decision drivers
 
-- Terminal mượt qua WebSocket cùng origin
-- MVP chỉ cần Google + GitHub
-- Thêm bài lab không cần build lại Backend
+- Smooth terminal over a same-origin WebSocket
+- The MVP only needs Google + GitHub
+- Adding labs should not require rebuilding the backend
 
-## Các phương án đã xét
+## Considered options
 
-- Keycloak ngay từ đầu (nặng RAM)
-- OIDC trực tiếp trong Go hoặc Auth.js
-- Nội dung lab trong DB hoặc trong repo Git
+- Keycloak from the start (heavy on RAM)
+- OIDC directly in Go or Auth.js
+- Lab content in the DB or in a Git repo
 
-## Quyết định
+## Decision
 
-**Frontend:** Next.js + xterm.js + Tailwind. **Auth:** OIDC trực tiếp trong Go hoặc Auth.js (Keycloak khi cần SAML/RBAC phức tạp). **Backend và Operator:** Go. **Dữ liệu:** PostgreSQL qua CloudNativePG (Ceph RBD) + Redis (rate-limit, realtime, khoá phân tán). **Gateway:** Nginx hoặc BFF. **Nội dung lab:** YAML trong Git (`setup.yaml`, `instructions.md`, `verify.sh`). **Mạng/quan sát:** Cilium + Hubble.
+**Frontend:** Next.js + xterm.js + Tailwind. **Auth:** OIDC directly in Go or Auth.js (Keycloak when SAML/complex RBAC is needed). **Backend and operator:** Go. **Data:** PostgreSQL via CloudNativePG (Ceph RBD) + Redis (rate limiting, realtime, distributed locks). **Gateway:** Nginx or BFF. **Lab content:** YAML in Git (`setup.yaml`, `instructions.md`, `verify.sh`). **Networking/observability:** Cilium + Hubble.
 
-## Hệ quả
+## Consequences
 
-**Tích cực**
+**Positive**
 
-- Thêm bài lab chỉ cần push thư mục YAML
-- CNPG tự quản HA/backup
-- Một ngôn ngữ (Go) cho BE và Operator
+- Adding a lab only requires pushing a YAML folder
+- CNPG manages HA/backup itself
+- One language (Go) for the BE and the operator
 
-**Tiêu cực và đánh đổi**
+**Negative and trade-offs**
 
-- Chưa chốt giữa OIDC bằng Go và Auth.js
-- Redis chưa chốt persistence
+- OIDC in Go vs Auth.js is not decided yet
+- Redis persistence is not decided yet
 
-## Liên quan
+## Related
 
-- [Thành phần và tech stack](../architecture/components.md)
-- [Câu hỏi mở](../open-questions.md)
+- [Components and tech stack](../architecture/components.md)
+- [Open questions](../open-questions.md)

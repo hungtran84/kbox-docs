@@ -1,6 +1,6 @@
-# Vòng đời lab 2 giờ
+# 2-hour lab lifecycle
 
-Sơ đồ tuần tự từ lúc user đăng nhập SSO tới khi lab tự huỷ. Điều kiện: user đã chạy `kubectl port-forward svc/gateway 8080:80`, nên mọi request cùng origin `http://localhost:8080` (xem [Chế độ truy cập](../architecture/access-mode.md)).
+Sequence diagram from SSO sign-in until the lab is destroyed automatically. Precondition: the user has run `kubectl port-forward svc/gateway 8080:80`, so every request shares the origin `http://localhost:8080` (see [Access mode](../architecture/access-mode.md)).
 
 ```mermaid
 sequenceDiagram
@@ -11,47 +11,47 @@ sequenceDiagram
     participant SB as Lab Sandbox (NS + vCluster + Bastion)
     participant TG as Terminal GW (PTY Proxy, ClusterIP)
 
-    Note over U,TG: Điều kiện: kubectl port-forward svc/gateway 8080:80, mọi request cùng origin http://localhost:8080
+    Note over U,TG: Precondition: kubectl port-forward svc/gateway 8080:80, all requests share the origin http://localhost:8080
 
-    U->>GW: 1. Đăng nhập SSO: /api/auth/... (callback localhost:8080)
+    U->>GW: 1. SSO sign-in: /api/auth/... (callback localhost:8080)
     GW->>API: Proxy /api (ClusterIP)
-    API-->>U: Session cookie HttpOnly, SameSite=Lax, không Secure
+    API-->>U: Session cookie HttpOnly, SameSite=Lax, not Secure
 
-    U->>GW: 2. Bấm Start Lab (POST /api/labs)
+    U->>GW: 2. Click Start Lab (POST /api/labs)
     GW->>API: Proxy /api
-    API->>API: Kiểm tra quota (tối đa 1 lab active mỗi user)
-    API->>OP: 3. Tạo CRD LabSession (TTL = 2h, idle = 30p, labId)
-    OP->>SB: 4. Tạo NS + CiliumNetworkPolicy + ResourceQuota + vCluster (emptyDir), hoặc nhận từ Warm Pool
-    OP->>SB: 5. Inject manifest lỗi + tạo Bastion Pod
-    SB-->>OP: vCluster API và Pod lỗi đã sẵn sàng (~10-15s, dưới 3s nếu Warm Pool)
-    OP-->>API: Cập nhật status = Ready
+    API->>API: Check quota (at most 1 active lab per user)
+    API->>OP: 3. Create LabSession CRD (TTL = 2h, idle = 30m, labId)
+    OP->>SB: 4. Create NS + CiliumNetworkPolicy + ResourceQuota + vCluster (emptyDir), or claim from the Warm Pool
+    OP->>SB: 5. Inject broken manifest + create Bastion Pod
+    SB-->>OP: vCluster API and broken Pods ready (~10-15s, under 3s with Warm Pool)
+    OP-->>API: Update status = Ready
 
-    U->>GW: 6. Mở ws://localhost:8080/ws kèm JWT ngắn hạn
+    U->>GW: 6. Open ws://localhost:8080/ws with a short-lived JWT
     GW->>TG: Proxy /ws (Upgrade)
-    TG->>SB: Kiểm tra JWT + ownership, mở PTY vào Bastion (chỉ thấy vCluster)
-    Note over TG: Heartbeat ping/pong mỗi 20-30s giữ WebSocket sống qua port-forward và gateway. User dùng kubectl sửa lỗi trong tối đa 2 giờ.
+    TG->>SB: Validate JWT + ownership, open PTY into the Bastion (only sees the vCluster)
+    Note over TG: Ping/pong heartbeat every 20-30s keeps the WebSocket alive through port-forward and the gateway. The user fixes the issue with kubectl within at most 2 hours.
 
-    U->>GW: 7. Bấm Verify Lab (/api)
+    U->>GW: 7. Click Verify Lab (/api)
     GW->>API: Proxy /api
-    API->>OP: Trigger Grader Job trong sandbox
-    OP->>SB: Kiểm tra Pod Running/Ready và HTTP 200
-    SB-->>API: Pass: lưu kết quả và điểm vào PostgreSQL
+    API->>OP: Trigger Grader Job in the sandbox
+    OP->>SB: Check Pod Running/Ready and HTTP 200
+    SB-->>API: Pass: store result and score in PostgreSQL
 
-    Note over U,TG: Hết TTL 2h (hoặc user bấm Stop, hoặc idle 30p): Operator tự động xoá Namespace và thu hồi toàn bộ tài nguyên
-    OP->>SB: 8. Delete Namespace + vCluster (emptyDir mất theo Pod, không có PVC để dọn)
+    Note over U,TG: TTL 2h expires (or user clicks Stop, or idle 30m): the Operator automatically deletes the Namespace and reclaims all resources
+    OP->>SB: 8. Delete Namespace + vCluster (emptyDir disappears with the Pods, no PVC to clean up)
 ```
 
-## Các bước chính
+## Main steps
 
-1. **Đăng nhập SSO.** OAuth callback về `localhost:8080` (Phase 1). API cấp session cookie `HttpOnly`, `SameSite=Lax`, không Secure.
-2. **Bấm Start Lab.** API kiểm tra quota: tối đa 1 lab active mỗi user, có rate-limit; Redis giữ khoá phân tán chống bấm Start hai lần.
-3. **Tạo LabSession.** API chỉ tạo CRD với TTL 2 giờ, idle 30 phút và `labId`. Sau đó mọi việc nằm ở Operator.
-4. **Dựng sandbox.** Operator tạo Namespace, CiliumNetworkPolicy, ResourceQuota, vCluster (emptyDir), hoặc nhận một vCluster có sẵn từ Warm Pool.
-5. **Inject lỗi và Bastion.** Nạp manifest lỗi của bài lab, tạo Bastion Pod với kubeconfig của vCluster. Thời gian khoảng 10 đến 15 giây, dưới 3 giây nếu dùng Warm Pool. Operator cập nhật `status.phase` thành `Ready`.
-6. **Mở terminal.** Trình duyệt mở `ws://localhost:8080/ws` kèm JWT ngắn hạn. Terminal Gateway kiểm tra JWT và ownership của `labSessionId` rồi mở PTY vào Bastion (chỉ thấy vCluster). Heartbeat ping/pong mỗi 20 đến 30 giây.
-7. **Verify.** User bấm Verify, Operator chạy Grader Job trong sandbox kiểm tra Pod Running/Ready và HTTP 200; kết quả và điểm lưu vào PostgreSQL.
-8. **Thu hồi.** Hết TTL 2 giờ, hoặc user bấm Stop, hoặc idle 30 phút thì Operator xoá Namespace và vCluster. Nhờ emptyDir không có PVC để dọn.
+1. **SSO sign-in.** The OAuth callback goes to `localhost:8080` (Phase 1). The API issues a session cookie that is `HttpOnly`, `SameSite=Lax` and not Secure.
+2. **Click Start Lab.** The API checks the quota: at most 1 active lab per user, with rate limiting; Redis holds a distributed lock that prevents clicking Start twice.
+3. **Create the LabSession.** The API only creates the CRD with a 2-hour TTL, a 30-minute idle timeout and the `labId`. Everything after that belongs to the operator.
+4. **Build the sandbox.** The operator creates the Namespace, CiliumNetworkPolicy, ResourceQuota and vCluster (emptyDir), or claims an existing vCluster from the warm pool.
+5. **Inject the bug and the Bastion.** The broken manifest of the lab is loaded and a Bastion pod with the vCluster kubeconfig is created. This takes about 10 to 15 seconds, under 3 seconds with the warm pool. The operator updates `status.phase` to `Ready`.
+6. **Open the terminal.** The browser opens `ws://localhost:8080/ws` with a short-lived JWT. The Terminal Gateway validates the JWT and ownership of `labSessionId`, then opens a PTY into the Bastion (which only sees the vCluster). Ping/pong heartbeat every 20 to 30 seconds.
+7. **Verify.** The user clicks Verify, and the operator runs the Grader Job in the sandbox to check Pod Running/Ready and HTTP 200; the result and score are stored in PostgreSQL.
+8. **Reclaim.** When the 2-hour TTL expires, the user clicks Stop, or the lab is idle for 30 minutes, the operator deletes the Namespace and vCluster. Thanks to emptyDir there is no PVC to clean up.
 
-## Vì sao điều phối bằng Operator
+## Why orchestrate with an operator
 
-Thu hồi do controller thực hiện thay vì `setTimeout` trong Backend, nên lab vẫn được dọn sạch kể cả khi API server bị restart. Nếu Pod control plane của vCluster bị reschedule thì state lab mất và user phải tạo lại (xem [Lưu trữ](../architecture/storage.md)).
+Reclamation is performed by a controller instead of `setTimeout` in the backend, so labs are still cleaned up even if the API server restarts. If the vCluster control plane pod is rescheduled, the lab state is lost and the user has to recreate the lab (see [Storage](../architecture/storage.md)).

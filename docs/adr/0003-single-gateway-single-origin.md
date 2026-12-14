@@ -1,41 +1,41 @@
-# ADR 0003: Chỉ expose một gateway, một origin cho /, /api, /ws
+# ADR 0003: Expose only one gateway, one origin for /, /api, /ws
 
-- **Trạng thái:** Accepted
-- **Ngày:** 2026-12-14
-- **Người quyết định:** Hưng Trần
+- **Status:** Accepted
+- **Date:** 2026-12-14
+- **Decided by:** Hưng Trần
 
-## Bối cảnh
+## Context
 
-Cần giảm mặt tấn công và đơn giản hoá cookie, CORS, WebSocket khi FE, BE và Terminal Gateway cùng chạy trên cụm.
+The attack surface needs to be reduced and cookies, CORS and WebSockets simplified while the FE, BE and Terminal Gateway run on the same cluster.
 
-## Các yếu tố quyết định
+## Decision drivers
 
-- Chỉ một điểm vào để bảo vệ và nâng cấp (Tailscale, Ingress) sau này
-- Cookie SameSite=Lax và không cần CORS
-- BE và Terminal Gateway không được lộ trực tiếp
+- Only one entry point to protect and upgrade (Tailscale, Ingress) later
+- SameSite=Lax cookies and no CORS needed
+- The BE and Terminal Gateway must not be exposed directly
 
-## Các phương án đã xét
+## Considered options
 
-- Expose riêng FE, BE, Terminal Gateway (nhiều origin, cần CORS, nhiều điểm lộ)
-- Một gateway (Nginx hoặc BFF) làm điểm vào duy nhất
+- Expose the FE, BE and Terminal Gateway separately (multiple origins, CORS needed, more exposure points)
+- A single gateway (Nginx or BFF) as the only entry point
 
-## Quyết định
+## Decision
 
-Chỉ **`svc/gateway` (ClusterIP, :80)** là điểm vào. Gateway định tuyến `/` sang FE, `/api` sang BE, `/ws` sang Terminal Gateway trên **cùng một origin**. BE, Terminal Gateway, PostgreSQL và Redis đều là ClusterIP. Không dùng NodePort/LoadBalancer cho BE hay Terminal Gateway. Hubble UI chỉ truy cập bằng port-forward riêng.
+Only **`svc/gateway` (ClusterIP, :80)** is the entry point. The gateway routes `/` to the FE, `/api` to the BE and `/ws` to the Terminal Gateway on **the same origin**. The BE, Terminal Gateway, PostgreSQL and Redis are all ClusterIP. Do not use NodePort/LoadBalancer for the BE or Terminal Gateway. Hubble UI is only reachable through its own port-forward.
 
-## Hệ quả
+## Consequences
 
-**Tích cực**
+**Positive**
 
-- Không cần CORS, FE gọi đường dẫn tương đối
-- Nâng lên Tailscale hoặc Ingress chỉ cần trỏ vào gateway, kiến trúc bên trong không đổi
+- No CORS needed, the FE calls relative paths
+- Moving to Tailscale or Ingress only requires pointing at the gateway; the internal architecture does not change
 
-**Tiêu cực và đánh đổi**
+**Negative and trade-offs**
 
-- Gateway là điểm lỗi tập trung; cần HA khi public
-- Gateway phải cấu hình đúng Upgrade/Connection và timeout cho WebSocket
+- The gateway is a single point of failure; HA is needed when public
+- The gateway must be configured correctly for Upgrade/Connection and WebSocket timeouts
 
-## Liên quan
+## Related
 
-- [Chế độ truy cập](../architecture/access-mode.md)
+- [Access mode](../architecture/access-mode.md)
 - [ADR 0004](0004-port-forward-phase1.md)

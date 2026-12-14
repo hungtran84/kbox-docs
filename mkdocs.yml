@@ -1,5 +1,5 @@
 site_name: kbox Docs
-site_description: Tài liệu thiết kế và lộ trình của kbox (k8s base sandbox), nền tảng lab Kubernetes thực hành
+site_description: Design documentation and roadmap for kbox (k8s base sandbox), a hands-on Kubernetes lab platform
 site_url: https://hungtran84.github.io/kbox-docs/
 repo_url: https://github.com/hungtran84/kbox-docs
 repo_name: hungtran84/kbox-docs
@@ -8,7 +8,7 @@ copyright: Copyright &copy; 2026 Hưng Trần
 
 theme:
   name: material
-  language: vi
+  language: en
   palette:
     - media: "(prefers-color-scheme: light)"
       scheme: default
@@ -16,14 +16,14 @@ theme:
       accent: indigo
       toggle:
         icon: material/weather-night
-        name: Chuyển sang chế độ tối
+        name: Switch to dark mode
     - media: "(prefers-color-scheme: dark)"
       scheme: slate
       primary: indigo
       accent: indigo
       toggle:
         icon: material/weather-sunny
-        name: Chuyển sang chế độ sáng
+        name: Switch to light mode
   features:
     - navigation.tabs
     - navigation.tabs.sticky
@@ -67,8 +67,8 @@ markdown_extensions:
           format: !!python/name:pymdownx.superfences.fence_code_format
 
 nav:
-  - Trang chủ: index.md
-  - Kiến trúc:
+  - Home: index.md
+  - Architecture:
       - architecture/overview.md
       - architecture/components.md
       - architecture/access-mode.md
@@ -78,7 +78,7 @@ nav:
   - Operator:
       - operator/labsession-crd.md
       - operator/lifecycle.md
-  - Lộ trình: roadmap.md
+  - Roadmap: roadmap.md
   - ADR:
       - adr/index.md
       - adr/0001-vcluster-runtime.md
@@ -92,4 +92,4 @@ nav:
       - adr/0009-terminal-bastion-jwt.md
       - adr/0010-tech-stack.md
       - adr/0011-product-name-and-domain.md
-  - Câu hỏi mở: open-questions.md
+  - Open questions: open-questions.md

@@ -1,41 +1,41 @@
-# ADR 0002: Cilium làm CNI, CiliumNetworkPolicy default-deny egress với FQDN allowlist, Hubble để quan sát
+# ADR 0002: Cilium as CNI, CiliumNetworkPolicy default-deny egress with FQDN allowlist, Hubble for observability
 
-- **Trạng thái:** Accepted
-- **Ngày:** 2026-12-14
-- **Người quyết định:** Hưng Trần
+- **Status:** Accepted
+- **Date:** 2026-12-14
+- **Decided by:** Hưng Trần
 
-## Bối cảnh
+## Context
 
-Lab và DB/BE cùng một cụm K3s. User có quyền cluster-admin trong lab của họ nhưng không được chạm tới PostgreSQL, Redis, API host, metadata IP hay lab khác. Cụm đã dùng Cilium (không dùng Flannel).
+Labs and the DB/BE share one K3s cluster. Users have cluster-admin inside their lab but must not be able to reach PostgreSQL, Redis, the host API, the metadata IP or other labs. The cluster already uses Cilium (not Flannel).
 
-## Các yếu tố quyết định
+## Decision drivers
 
-- Cần egress theo FQDN, entity (`host`, `kube-apiserver`) và `egressDeny`
-- Cần quan sát flow, drop và DNS theo namespace lab
-- NetworkPolicy chuẩn không đủ khả năng cho các yêu cầu trên
+- FQDN-based egress, entities (`host`, `kube-apiserver`) and `egressDeny` are required
+- Flows, drops and DNS need to be observable per lab namespace
+- Standard NetworkPolicy lacks the capabilities for these requirements
 
-## Các phương án đã xét
+## Considered options
 
-- NetworkPolicy chuẩn trên Flannel: thiếu FQDN, entity và deny
+- Standard NetworkPolicy on Flannel: no FQDN, entities or deny
 - Cilium + CiliumNetworkPolicy + Hubble
 
-## Quyết định
+## Decision
 
-Cilium là CNI của cụm (K3s cài với `--flannel-backend=none --disable-network-policy`). Mỗi namespace lab được gắn **CiliumNetworkPolicy default-deny egress**, chỉ mở nội bộ lab, DNS proxy, Local Registry Cache và allowlist FQDN (`toFQDNs`); `egressDeny` chặn host, remote-node, kube-apiserver, metadata `169.254.169.254` và namespace platform/database. **Hubble** (relay + UI, ClusterIP) dùng để quan sát và debug. Default-deny được đưa lên Phase 1; FQDN allowlist ở Phase 2.
+Cilium is the cluster CNI (K3s installed with `--flannel-backend=none --disable-network-policy`). Each lab namespace gets a **default-deny egress CiliumNetworkPolicy** that only opens intra-lab traffic, the DNS proxy, the Local Registry Cache and an FQDN allowlist (`toFQDNs`); `egressDeny` blocks host, remote-node, kube-apiserver, the metadata IP `169.254.169.254` and the platform/database namespaces. **Hubble** (relay + UI, ClusterIP) is used for observability and debugging. Default-deny is moved up to Phase 1; the FQDN allowlist is in Phase 2.
 
-## Hệ quả
+## Consequences
 
-**Tích cực**
+**Positive**
 
-- Cô lập mạnh, có dấu vết quan sát
-- Một công cụ cho cả CNI, policy L3/L4, FQDN và observability
+- Strong isolation with observability traces
+- One tool for CNI, L3/L4 and FQDN policy, and observability
 
-**Tiêu cực và đánh đổi**
+**Negative and trade-offs**
 
-- FQDN allowlist chỉ hiệu quả khi DNS đi qua DNS proxy của Cilium; cần PoC với CoreDNS của vCluster
-- Phải viết tài liệu và policy theo CRD của Cilium, không phải NetworkPolicy chuẩn
+- The FQDN allowlist only works well when DNS goes through the Cilium DNS proxy; a PoC with vCluster's CoreDNS is needed
+- Documentation and policies must be written against Cilium CRDs, not standard NetworkPolicy
 
-## Liên quan
+## Related
 
-- [Mạng và bảo mật](../architecture/networking-security.md)
-- [Câu hỏi mở](../open-questions.md)
+- [Networking and security](../architecture/networking-security.md)
+- [Open questions](../open-questions.md)

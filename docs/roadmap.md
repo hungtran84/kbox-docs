@@ -1,47 +1,47 @@
-# Lộ trình 3 phase
+# 3-phase roadmap
 
-Chia thành 3 giai đoạn gọn để sớm có bản chạy thật trên cụm K3s 3 node với Cilium + Ceph. Danh sách checklist dưới đây là trạng thái kế hoạch tại ngày 2026-12-14 (chưa mục nào hoàn thành).
+Split into 3 compact phases to get a working version on the 3-node K3s cluster with Cilium + Ceph early. The checklists below reflect the plan as of 2026-12-14 (nothing completed yet).
 
 ```mermaid
 flowchart LR
-    p1["Phase 1: MVP 2-3 tuần<br/>End-to-end, port-forward"] --> p2["Phase 2: Hardening & UX<br/>an toàn hơn, khởi tạo dưới 3s"] --> p3["Phase 3: Mở rộng<br/>KubeVirt, public, đa cụm"]
+    p1["Phase 1: MVP 2-3 weeks<br/>End-to-end, port-forward"] --> p2["Phase 2: Hardening & UX<br/>safer, provisioning under 3s"] --> p3["Phase 3: Scaling<br/>KubeVirt, public, multi-cluster"]
 ```
 
-## Phase 1: MVP (2 đến 3 tuần), end-to-end, truy cập bằng port-forward
+## Phase 1: MVP (2 to 3 weeks), end-to-end, access via port-forward
 
-Trên K3s đã có Cilium + Ceph. Mục tiêu: một người dùng đăng nhập, tạo lab, sửa Pod lỗi trong terminal và lab tự huỷ.
+On K3s that already has Cilium + Ceph. Goal: a user signs in, creates a lab, fixes a broken Pod in the terminal, and the lab destroys itself.
 
 - [ ] Gateway (ClusterIP) + FE + BE
 - [ ] CNPG PostgreSQL (Ceph RBD) + Redis
-- [ ] Truy cập bằng `kubectl port-forward svc/gateway 8080:80`
-- [ ] OAuth Google/GitHub callback localhost (GitHub OAuth App riêng cho dev)
-- [ ] Cookie không Secure, `ws://` với heartbeat 20 đến 30 giây
-- [ ] Go Operator cho CRD LabSession (`kbox.trykbox.com/v1alpha1`) với vCluster (emptyDir) + Bastion Pod
-- [ ] xterm.js terminal qua Terminal Gateway (JWT)
-- [ ] TTL 2 giờ, idle 30 phút
+- [ ] Access via `kubectl port-forward svc/gateway 8080:80`
+- [ ] Google/GitHub OAuth with localhost callbacks (dedicated GitHub OAuth App for dev)
+- [ ] Non-Secure cookie, `ws://` with a 20 to 30 second heartbeat
+- [ ] Go operator for the LabSession CRD (`kbox.trykbox.com/v1alpha1`) with vCluster (emptyDir) + Bastion pod
+- [ ] xterm.js terminal through the Terminal Gateway (JWT)
+- [ ] TTL 2 hours, idle 30 minutes
 - [ ] ResourceQuota + PriorityClass
-- [ ] CiliumNetworkPolicy default-deny cơ bản (vì DB nằm chung cụm)
-- [ ] 3 đến 5 bài lab debug Pod: CrashLoopBackOff, ImagePullBackOff, OOMKilled, sai Service selector
+- [ ] Basic default-deny CiliumNetworkPolicy (because the DB shares the cluster)
+- [ ] 3 to 5 Pod debugging labs: CrashLoopBackOff, ImagePullBackOff, OOMKilled, wrong Service selector
 
-## Phase 2: Hardening và UX, an toàn hơn và khởi tạo dưới 3 giây
+## Phase 2: Hardening and UX, safer and provisioning under 3 seconds
 
 - [ ] Kyverno + Pod Security restricted
 - [ ] FQDN allowlist (`toFQDNs` + DNS proxy)
 - [ ] Hubble dashboard
-- [ ] Local Registry Pull-Through Cache trên Ceph
-- [ ] Grader Job chấm điểm theo trạng thái thực tế
-- [ ] Warm Pool 3 đến 5 vCluster chờ sẵn
-- [ ] Prometheus/Grafana theo dõi số lab active, tài nguyên, max-pods và disk
-- [ ] (Đề xuất, chưa chốt) Tailscale Operator expose `svc/gateway` lên tailnet nếu cần mở cho tester ngoài máy dev
+- [ ] Local registry pull-through cache on Ceph
+- [ ] Grader Job that grades based on actual state
+- [ ] Warm pool of 3 to 5 standby vClusters
+- [ ] Prometheus/Grafana tracking active labs, resources, max-pods and disk
+- [ ] (Proposed, not decided) Tailscale Operator exposing `svc/gateway` to the tailnet if testers outside the dev machine need access
 
-## Phase 3: Mở rộng, KubeVirt, public và đa cụm
+## Phase 3: Scaling, KubeVirt, public access and multi-cluster
 
-- [ ] KubeVirt (disk trên Ceph RBD) cho bài lab cấp Node/OS/etcd
-- [ ] Lab nhiều bước có hint và tiến độ học tập
-- [ ] Khi cần public: Ingress + TLS vào `svc/gateway` (domain trykbox.com), bật Secure cookie, `wss://`, OAuth App production
-- [ ] Khi vượt tải 3 node: giữ Platform Plane ở cụm hiện tại, nối Lab Operator sang các cụm K3s Sandbox mới
+- [ ] KubeVirt (disks on Ceph RBD) for node/OS/etcd-level labs
+- [ ] Multi-step labs with hints and learning progress
+- [ ] When going public: Ingress + TLS to `svc/gateway` (domain trykbox.com), enable Secure cookie, `wss://`, production OAuth App
+- [ ] When 3 nodes are no longer enough: keep the platform plane on the current cluster and connect the Lab Operator to new K3s sandbox clusters
 
-!!! note "Điều chỉnh so với bản thiết kế đầu"
-    Default-deny egress và quota được đưa lên Phase 1 (thay vì để Phase 2) vì DB nằm chung cụm với lab. Phần FQDN allowlist và Kyverno vẫn ở Phase 2.
+!!! note "Change from the first design draft"
+    Default-deny egress and quotas were moved up to Phase 1 (instead of Phase 2) because the DB shares the cluster with labs. The FQDN allowlist and Kyverno remain in Phase 2.
 
-Các việc chưa chốt (Tailscale, số liệu CPU/disk, max-pods, PoC FQDN) xem [Câu hỏi mở](open-questions.md).
+For open items (Tailscale, CPU/disk figures, max-pods, FQDN PoC) see [Open questions](open-questions.md).

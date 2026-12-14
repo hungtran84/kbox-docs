@@ -1,45 +1,45 @@
-# ADR 0001: vCluster là runtime mặc định, KubeVirt để Phase 3, không dùng KinD/K3d
+# ADR 0001: vCluster as the default runtime, KubeVirt in Phase 3, no KinD/K3d
 
-- **Trạng thái:** Accepted
-- **Ngày:** 2026-12-14
-- **Người quyết định:** Hưng Trần
+- **Status:** Accepted
+- **Date:** 2026-12-14
+- **Decided by:** Hưng Trần
 
-## Bối cảnh
+## Context
 
-Mỗi lab cần một cluster Kubernetes riêng, tạo trong vài giây, chạy chung cụm K3s 3 node (~192GB RAM) với DB và backend. Cần chọn công nghệ tạo cluster cho từng lab.
+Each lab needs its own Kubernetes cluster, created within seconds, running on the same 3-node K3s cluster (~192GB RAM) as the DB and backend. A technology for creating a cluster per lab has to be chosen.
 
-## Các yếu tố quyết định
+## Decision drivers
 
-- Tốc độ khởi tạo (mục tiêu dưới 15 giây, dưới 3 giây với Warm Pool)
-- RAM overhead mỗi lab (80 đến 120 lab đồng thời)
-- Mức cô lập khi dùng chung cụm với DB
-- Phạm vi bài lab hỗ trợ
+- Provisioning speed (target under 15 seconds, under 3 seconds with the warm pool)
+- RAM overhead per lab (80 to 120 concurrent labs)
+- Isolation level when sharing the cluster with the DB
+- Supported lab scope
 
-## Các phương án đã xét
+## Considered options
 
-- vCluster: 5 đến 15 giây, ~200 đến 350 MB, cô lập ở mức namespace + policy, đủ cho ~90% lab K8s
-- KubeVirt (VM + K3s trong VM): 30 đến 90 giây, 2 đến 4 GB, cô lập mức VM, hỗ trợ 100% lab kể cả cấp Node
-- KinD/K3d (Docker-in-Docker): 20 đến 40 giây, 500 MB đến 1 GB, nhưng cần privileged container
+- vCluster: 5 to 15 seconds, ~200 to 350 MB, namespace + policy level isolation, covers ~90% of K8s labs
+- KubeVirt (VM + K3s inside the VM): 30 to 90 seconds, 2 to 4 GB, VM-level isolation, supports 100% of labs including node-level ones
+- KinD/K3d (Docker-in-Docker): 20 to 40 seconds, 500 MB to 1 GB, but requires privileged containers
 
-## Quyết định
+## Decision
 
-Dùng **vCluster làm runtime mặc định** (Phase 1). **KubeVirt để Phase 3** cho bài lab cấp Node/OS (kubelet, nâng cấp etcd, Linux kernel), thêm bằng cách bổ sung `runtime: kubevirt` vào cùng CRD LabSession. **Không dùng KinD/K3d** vì cần privileged container, dễ thoát ra host trên cụm dùng chung DB.
+Use **vCluster as the default runtime** (Phase 1). **Defer KubeVirt to Phase 3** for node/OS-level labs (kubelet, etcd upgrades, Linux kernel), adding it via `runtime: kubevirt` in the same LabSession CRD. **Do not use KinD/K3d** because they need privileged containers, which makes escaping to the host easy on a cluster shared with the DB.
 
-## Hệ quả
+## Consequences
 
-**Tích cực**
+**Positive**
 
-- Khởi tạo nhanh, RAM thấp, hợp với 80 đến 120 lab đồng thời
-- Thêm KubeVirt sau không đổi kiến trúc FE/BE
-- Không có privileged container trong cụm
+- Fast provisioning, low RAM, fits 80 to 120 concurrent labs
+- Adding KubeVirt later does not change the FE/BE architecture
+- No privileged containers in the cluster
 
-**Tiêu cực và đánh đổi**
+**Negative and trade-offs**
 
-- Shared kernel: không chống được 100% lỗi kernel zero-day nếu cho phép image tuỳ ý; cần whitelist image/FQDN, cân nhắc gVisor/Kata
-- Không hỗ trợ bài lab cấp Node cho tới Phase 3
+- Shared kernel: does not fully protect against kernel zero-days if arbitrary images are allowed; image/FQDN whitelisting is needed, consider gVisor/Kata
+- Node-level labs are not supported until Phase 3
 
-## Liên quan
+## Related
 
-- [Tổng quan kiến trúc](../architecture/overview.md)
-- [CRD LabSession](../operator/labsession-crd.md)
+- [Architecture overview](../architecture/overview.md)
+- [LabSession CRD](../operator/labsession-crd.md)
 - [ADR 0006](0006-go-operator-labsession.md)

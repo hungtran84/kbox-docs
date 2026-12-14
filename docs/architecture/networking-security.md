@@ -1,50 +1,50 @@
-# Mạng và bảo mật
+# Networking and security
 
-FE, BE, PostgreSQL và Lab Sandbox nằm chung trên 3 node K3s, nên cần bảo vệ nhiều lớp (Defense in Depth) ngay từ đầu. CNI của cụm là **Cilium**, không dùng Flannel.
+The FE, BE, PostgreSQL and lab sandboxes share the same 3 K3s nodes, so defense in depth is needed from the start. The cluster CNI is **Cilium**, not Flannel.
 
-!!! info "Cilium là CNI, không phải Flannel"
-    K3s được cài với `--flannel-backend=none --disable-network-policy`. Mọi tài liệu và policy dùng **CiliumNetworkPolicy** thay cho NetworkPolicy chuẩn, vì cần egress theo FQDN, entity (`host`, `kube-apiserver`) và `egressDeny`. Pod trong namespace lab chịu policy ở cấp node host, kể cả Pod được vCluster đồng bộ xuống. Xem [ADR 0002](../adr/0002-cilium-cni-and-network-policy.md).
+!!! info "Cilium is the CNI, not Flannel"
+    K3s is installed with `--flannel-backend=none --disable-network-policy`. All documents and policies use **CiliumNetworkPolicy** instead of standard NetworkPolicy, because FQDN-based egress, entities (`host`, `kube-apiserver`) and `egressDeny` are required. Pods in lab namespaces are subject to policy at the host node level, including pods synced down by vCluster. See [ADR 0002](../adr/0002-cilium-cni-and-network-policy.md).
 
-## Các lớp bảo vệ
+## Protection layers
 
-| Lớp bảo vệ | Thiết kế cụ thể trên cụm K3s 3 node | Rủi ro được chặn |
+| Protection layer | Concrete design on the 3-node K3s cluster | Risk blocked |
 | --- | --- | --- |
-| Phân bổ 3 node và PriorityClass | PriorityClass cao cho namespace `platform` (Gateway, FE, BE, CNPG PostgreSQL, Redis), PriorityClass thấp cho lab (`lab-sandbox`). Chạy HA Platform trên cả 3 node và đặt ResourceQuota trần cho tổng vùng Sandbox (tối đa 75% tài nguyên cụm) | Lab user ăn hết RAM/CPU gây OOMKilled DB hoặc treo Control Plane |
-| CiliumNetworkPolicy | Mỗi namespace `lab-*` được Operator gắn CiliumNetworkPolicy default-deny egress: chỉ mở nội bộ lab, DNS proxy tới kube-dns, Local Registry Cache và allowlist FQDN bằng `toFQDNs`. Dùng `egressDeny` chặn host, remote-node, kube-apiserver, metadata `169.254.169.254` và namespace platform/database | User trong Pod lab quét mạng nội bộ, kết nối trực tiếp vào PostgreSQL/Redis, gọi API quản trị hoặc tải payload từ domain tùy ý |
-| Hubble | Bật Hubble (relay + UI, chỉ ClusterIP) để xem flow, drop và truy vấn DNS theo namespace lab. Dùng khi debug policy và điều tra lạm dụng | Policy sai khó phát hiện, hành vi đáng ngờ không có dấu vết |
-| Pod Security và Kyverno | Ép Pod Security Standards mức **restricted** trên namespace `lab-*` và dùng Kyverno chặn privileged, hostPath, hostNetwork, hostPID, allowPrivilegeEscalation và mount Docker/containerd socket | Container escape từ Pod lab chiếm quyền root trên node K3s |
-| Web Terminal an toàn | Không cấp quyền exec vào K3s host. Mỗi lab có 1 Bastion Pod siêu nhẹ chứa đúng kubeconfig trỏ vào vCluster API. Terminal Gateway (ClusterIP, sau gateway tại `/ws`) xác thực JWT + ownership của `labSessionId` rồi mới mở PTY vào Bastion Pod đó. Policy chỉ cho Terminal Gateway vào Bastion | User vượt quyền xem Pod hoặc Secret của user khác trên cụm host |
-| Quota và chống lạm dụng | ResourceQuota + LimitRange cho từng namespace (2 CPU, 3Gi RAM, 4Gi ephemeral-storage, tối đa 20 Pod), giới hạn mỗi tài khoản 1 lab cùng lúc và tự huỷ khi idle quá 30 phút | Fork-bomb, đào coin, kéo image làm đầy ổ đĩa node |
+| 3-node placement and PriorityClass | High PriorityClass for the `platform` namespace (Gateway, FE, BE, CNPG PostgreSQL, Redis), low PriorityClass for labs (`lab-sandbox`). Run the platform HA across all 3 nodes and set a ResourceQuota cap on the whole sandbox pool (at most 75% of cluster resources) | Lab users consuming all RAM/CPU, causing DB OOMKills or control plane hangs |
+| CiliumNetworkPolicy | The operator attaches a default-deny egress CiliumNetworkPolicy to each `lab-*` namespace: only intra-lab traffic, the DNS proxy to kube-dns, the Local Registry Cache and an FQDN allowlist via `toFQDNs` are opened. `egressDeny` blocks host, remote-node, kube-apiserver, the metadata IP `169.254.169.254` and the platform/database namespaces | Users inside lab pods scanning the internal network, connecting directly to PostgreSQL/Redis, calling admin APIs or downloading payloads from arbitrary domains |
+| Hubble | Enable Hubble (relay + UI, ClusterIP only) to inspect flows, drops and DNS queries per lab namespace. Used to debug policies and investigate abuse | Misconfigured policies are hard to detect, suspicious behavior leaves no trace |
+| Pod Security and Kyverno | Enforce Pod Security Standards at the **restricted** level on `lab-*` namespaces and use Kyverno to block privileged, hostPath, hostNetwork, hostPID, allowPrivilegeEscalation and mounting the Docker/containerd socket | Container escape from a lab pod gaining root on a K3s node |
+| Secure web terminal | No exec access to the K3s host. Each lab has 1 ultra-light Bastion pod that holds only a kubeconfig pointing to the vCluster API. The Terminal Gateway (ClusterIP, behind the gateway at `/ws`) validates the JWT + ownership of `labSessionId` before opening a PTY into that Bastion pod. Policy only allows the Terminal Gateway to reach the Bastion | Users escalating privileges to view other users' Pods or Secrets on the host cluster |
+| Quota and abuse prevention | ResourceQuota + LimitRange per namespace (2 CPU, 3Gi RAM, 4Gi ephemeral-storage, at most 20 Pods), at most 1 concurrent lab per account, and automatic destruction after 30 minutes idle | Fork bombs, crypto mining, image pulls filling up node disks |
 
-## Ưu và nhược của mô hình All-in-One trên K3s 3 node
+## Pros and cons of the all-in-one model on 3-node K3s
 
-=== "Lợi thế"
+=== "Advantages"
 
-    - Tối ưu chi phí hạ tầng ở giai đoạn MVP, tận dụng ngay 3 node lớn sẵn có.
-    - Vận hành đồng nhất bằng GitOps (Argo CD hoặc Flux): ứng dụng, DB lẫn Lab Operator chung một quy trình deploy và giám sát.
-    - Cilium cho sẵn policy L3/L4 + FQDN và Hubble, không cần thêm công cụ riêng để cô lập và quan sát.
-    - Local Registry Pull-Through Cache trong cụm giúp kéo image bài lab chỉ mất 1 đến 2 giây và không bị Docker Hub rate-limit.
-    - Dễ tách Sandbox sang cụm K3s hoặc worker riêng sau này vì API chỉ giao tiếp qua CRD LabSession.
+    - Optimized infrastructure cost at the MVP stage, reusing the 3 large existing nodes.
+    - Uniform operations with GitOps (Argo CD or Flux): apps, DB and the Lab Operator share one deploy and monitoring process.
+    - Cilium provides L3/L4 + FQDN policies and Hubble out of the box, so no extra tooling is needed for isolation and observability.
+    - An in-cluster local registry pull-through cache makes lab image pulls take only 1 to 2 seconds and avoids Docker Hub rate limits.
+    - Easy to move sandboxes to separate K3s clusters or workers later, because the API only communicates through the LabSession CRD.
 
-=== "Điểm cần lưu ý"
+=== "Considerations"
 
-    - Shared kernel trên vCluster không chống được 100% lỗi kernel zero-day nếu cho phép chạy image tùy ý từ internet; nên whitelist image/FQDN hoặc bật thêm gVisor/Kata cho lab nhạy cảm.
-    - Egress allowlist theo FQDN chỉ chặn tốt khi DNS đi qua DNS proxy của Cilium. Cần PoC với vCluster vì vCluster có thể chạy CoreDNS riêng (xem [Câu hỏi mở](../open-questions.md)).
-    - Ceph và lab dùng chung RAM/disk của 3 node, nên phần dự phòng cho Ceph phải tính vào mức 25% giữ lại.
-    - Disk cục bộ của node dễ đầy vì lab dùng emptyDir (ghi log, kéo image); cần imageGC ngưỡng chặt và giới hạn ephemeral-storage.
+    - The shared kernel with vCluster does not fully protect against kernel zero-days if arbitrary images from the internet are allowed; whitelist images/FQDNs or additionally enable gVisor/Kata for sensitive labs.
+    - FQDN-based egress allowlisting only works well when DNS goes through the Cilium DNS proxy. A PoC with vCluster is needed because vCluster may run its own CoreDNS (see [Open questions](../open-questions.md)).
+    - Ceph and labs share the RAM/disk of the 3 nodes, so the Ceph reserve must be counted within the 25% held back.
+    - Local node disks fill up easily because labs use emptyDir (writing logs, pulling images); tight imageGC thresholds and ephemeral-storage limits are needed.
 
-## CiliumNetworkPolicy gắn cho mỗi lab
+## CiliumNetworkPolicy attached to each lab
 
-Bộ policy được Operator gắn tự động vào mọi namespace lab:
+The operator attaches this policy set to every lab namespace automatically:
 
-1. **`lab-workload-egress`**: default-deny egress cho workload, allowlist FQDN và `egressDeny`.
-2. **`lab-vcluster-control-plane`**: mở riêng `kube-apiserver` cho control plane của vCluster (workload thì không).
-3. **`lab-bastion-ingress`**: chỉ Terminal Gateway được vào Bastion.
+1. **`lab-workload-egress`**: default-deny egress for workloads, FQDN allowlist and `egressDeny`.
+2. **`lab-vcluster-control-plane`**: opens `kube-apiserver` only for the vCluster control plane (not for workloads).
+3. **`lab-bastion-ingress`**: only the Terminal Gateway may reach the Bastion.
 
-Danh sách FQDN chỉ là ví dụ, cần chốt theo nội dung từng bài lab. Port `8022` của agent PTY trên Bastion là giả định.
+The FQDN list is only an example and must be finalized per lab content. Port `8022` of the PTY agent on the Bastion is an assumption.
 
 ```yaml
-# 1) Workload của lab: default-deny egress, chỉ mở DNS, nội bộ lab, registry và FQDN allowlist
+# 1) Lab workloads: default-deny egress, only DNS, intra-lab traffic, the registry and the FQDN allowlist are opened
 apiVersion: cilium.io/v2
 kind: CiliumNetworkPolicy
 metadata:
@@ -56,11 +56,11 @@ spec:
       kbox.trykbox.com/role: workload
   ingress:
     - fromEndpoints:
-        - {}                         # Chỉ nhận traffic từ chính namespace lab này
+        - {}                         # Only accept traffic from this lab namespace itself
   egress:
     - toEndpoints:
-        - {}                         # Nội bộ lab (vCluster, Bastion, workload)
-    - toEndpoints:                   # DNS proxy của Cilium: bắt buộc để toFQDNs hoạt động
+        - {}                         # Intra-lab traffic (vCluster, Bastion, workloads)
+    - toEndpoints:                   # Cilium DNS proxy: required for toFQDNs to work
         - matchLabels:
             k8s:io.kubernetes.pod.namespace: kube-system
             k8s:k8s-app: kube-dns
@@ -71,14 +71,14 @@ spec:
           rules:
             dns:
               - matchPattern: "*"
-    - toEndpoints:                   # Local Registry Cache trong cụm
+    - toEndpoints:                   # In-cluster Local Registry Cache
         - matchLabels:
             k8s:io.kubernetes.pod.namespace: registry
       toPorts:
         - ports:
             - port: "5000"
               protocol: TCP
-    - toFQDNs:                       # Allowlist theo domain (ví dụ, chốt theo nội dung từng bài lab)
+    - toFQDNs:                       # Domain allowlist (example, finalize per lab content)
         - matchName: "registry.k8s.io"
         - matchName: "ghcr.io"
         - matchPattern: "*.githubusercontent.com"
@@ -86,20 +86,20 @@ spec:
         - ports:
             - port: "443"
               protocol: TCP
-  egressDeny:                        # Deny luôn thắng allow
+  egressDeny:                        # Deny always wins over allow
     - toEntities:
         - host
         - remote-node
         - kube-apiserver
     - toCIDR:
         - 169.254.169.254/32         # Metadata IP
-    - toEndpoints:                   # Namespace platform và database
+    - toEndpoints:                   # Platform and database namespaces
         - matchExpressions:
             - key: k8s:io.kubernetes.pod.namespace
               operator: In
               values: ["platform", "database"]
 ---
-# 2) Control plane của vCluster: được gọi kube-apiserver của host để sync, workload thì không
+# 2) vCluster control plane: allowed to call the host kube-apiserver for syncing, workloads are not
 apiVersion: cilium.io/v2
 kind: CiliumNetworkPolicy
 metadata:
@@ -115,7 +115,7 @@ spec:
     - toEndpoints:
         - {}
 ---
-# 3) Bastion Pod: chỉ Terminal Gateway được vào (agent PTY, giả định cổng 8022)
+# 3) Bastion Pod: only the Terminal Gateway may connect (PTY agent, assumed port 8022)
 apiVersion: cilium.io/v2
 kind: CiliumNetworkPolicy
 metadata:
@@ -136,15 +136,15 @@ spec:
               protocol: TCP
 ```
 
-## PriorityClass và ResourceQuota
+## PriorityClass and ResourceQuota { #priorityclass-and-resourcequota }
 
-Hiểu **2 CPU / 3Gi là limits**, 4Gi là ephemeral-storage, tối đa 20 Pod, không cho tạo PVC. Xem [ADR 0007](../adr/0007-resourcequota-priorityclass.md).
+**2 CPU / 3Gi are interpreted as limits**, 4Gi is ephemeral-storage, at most 20 Pods, no PVC creation allowed. See [ADR 0007](../adr/0007-resourcequota-priorityclass.md).
 
 ```yaml
 apiVersion: scheduling.k8s.io/v1
 kind: PriorityClass
 metadata:
-  name: lab-sandbox              # Thấp hơn platform-critical để lab bị evict trước DB/BE
+  name: lab-sandbox              # Lower than platform-critical so labs are evicted before DB/BE
 value: 1000
 preemptionPolicy: Never
 ---
@@ -159,8 +159,8 @@ spec:
     limits.memory: 3Gi
     limits.ephemeral-storage: 4Gi
     pods: "20"
-    persistentvolumeclaims: "0"  # Chặn PVC: lab chỉ dùng emptyDir, không đụng Ceph
+    persistentvolumeclaims: "0"  # Block PVCs: labs only use emptyDir, never touch Ceph
 ```
 
-!!! note "Chưa có trong thiết kế gốc"
-    PriorityClass `platform-critical` được nhắc tới (lab thấp hơn nó) nhưng thiết kế gốc chưa có YAML và giá trị cụ thể cho nó. Cần bổ sung khi dựng Phase 1. Cũng vì quota chỉ đặt `limits.*`, mọi Pod trong namespace lab phải có limits (hoặc dùng LimitRange mặc định), nếu không Pod sẽ bị từ chối.
+!!! note "Missing from the original design"
+    The PriorityClass `platform-critical` is mentioned (labs rank below it), but the original design has no YAML or concrete value for it. It needs to be added when building Phase 1. Also, because the quota only sets `limits.*`, every pod in a lab namespace must have limits (or a default LimitRange), otherwise the pod is rejected.

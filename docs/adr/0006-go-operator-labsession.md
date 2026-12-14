@@ -1,43 +1,43 @@
-# ADR 0006: Go Operator (controller-runtime) với CRD LabSession, TTL 2 giờ, idle 30 phút, warm pool
+# ADR 0006: Go operator (controller-runtime) with the LabSession CRD, TTL 2 hours, idle 30 minutes, warm pool
 
-- **Trạng thái:** Accepted
-- **Ngày:** 2026-12-14
-- **Người quyết định:** Hưng Trần
+- **Status:** Accepted
+- **Date:** 2026-12-14
+- **Decided by:** Hưng Trần
 
-## Bối cảnh
+## Context
 
-Cần thu hồi lab chắc chắn kể cả khi API server restart, và tách lớp Web/API khỏi lớp điều phối hạ tầng.
+Labs must be reclaimed reliably even if the API server restarts, and the web/API layer should be separated from the infrastructure orchestration layer.
 
-## Các yếu tố quyết định
+## Decision drivers
 
-- Độ bền của TTL và idle-destroy
-- Hệ sinh thái client-go
-- Khởi tạo dưới 3 giây
+- Reliability of the TTL and idle-destroy
+- client-go ecosystem
+- Provisioning under 3 seconds
 
-## Các phương án đã xét
+## Considered options
 
-- `setTimeout` hoặc job nền trong Backend
-- Operator Go (controller-runtime) với CRD
-- Operator viết bằng ngôn ngữ khác
+- `setTimeout` or a background job in the backend
+- Go operator (controller-runtime) with a CRD
+- An operator written in another language
 
-## Quyết định
+## Decision
 
-Viết **Operator bằng Go (controller-runtime)** quản lý CRD **`LabSession`** (API group `kbox.trykbox.com/v1alpha1`). Backend chỉ tạo đối tượng LabSession; Operator tạo Namespace, vCluster, Bastion, CiliumNetworkPolicy, ResourceQuota và tự xoá sau **TTL 2 giờ (7200s)** hoặc **idle 30 phút (1800s)**. Có **Warm Pool** 3 đến 5 vCluster standby.
+Write an **operator in Go (controller-runtime)** that manages the **`LabSession`** CRD (API group `kbox.trykbox.com/v1alpha1`). The backend only creates the LabSession object; the operator creates the Namespace, vCluster, Bastion, CiliumNetworkPolicy and ResourceQuota, and deletes them after the **2-hour TTL (7200s)** or after **30 minutes idle (1800s)**. There is a **warm pool** of 3 to 5 standby vClusters.
 
-## Hệ quả
+## Consequences
 
-**Tích cực**
+**Positive**
 
-- Thu hồi bền, chạy theo reconcile loop
-- Dễ tách Sandbox sang cụm khác về sau vì chỉ giao tiếp qua CRD
-- Thêm runtime (KubeVirt) mà không đổi API
+- Durable reclamation driven by the reconcile loop
+- Easy to move sandboxes to other clusters later because communication only goes through the CRD
+- Add runtimes (KubeVirt) without changing the API
 
-**Tiêu cực và đánh đổi**
+**Negative and trade-offs**
 
-- Phải viết và vận hành thêm một controller
-- Cần thiết kế cẩn thận finalizer và idempotency khi xoá
+- An extra controller has to be written and operated
+- Finalizers and idempotency on deletion need careful design
 
-## Liên quan
+## Related
 
-- [CRD LabSession](../operator/labsession-crd.md)
-- [Vòng đời lab](../operator/lifecycle.md)
+- [LabSession CRD](../operator/labsession-crd.md)
+- [Lab lifecycle](../operator/lifecycle.md)

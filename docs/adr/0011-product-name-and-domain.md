@@ -1,41 +1,41 @@
-# ADR 0011: Tên sản phẩm kbox, domain trykbox.com
+# ADR 0011: Product name kbox, domain trykbox.com
 
-- **Trạng thái:** Accepted
-- **Ngày:** 2026-12-14
-- **Người quyết định:** Hưng Trần
+- **Status:** Accepted
+- **Date:** 2026-12-14
+- **Decided by:** Hưng Trần
 
-## Bối cảnh
+## Context
 
-Dự án trước đó dùng tên nội bộ IT Lab / eLab. Cần tên sản phẩm, tên CRD, tên repo và domain về sau.
+The project previously used the internal names IT Lab / eLab. A product name, CRD name, repo name and future domain are needed.
 
-## Các yếu tố quyết định
+## Decision drivers
 
-- Ngắn, dễ gõ làm tên CLI, namespace, CRD group
-- Domain và org GitHub còn trống ở dạng gần tên
-- Tránh trùng thương hiệu rõ ràng
+- Short, easy to type as a CLI, namespace or CRD group name
+- Domain and GitHub org available in a form close to the name
+- Avoid obvious brand conflicts
 
-## Các phương án đã xét
+## Considered options
 
 - LabForge, KubeDojo, PodPlay, Sandkube, FixMyPod
-- klab (trùng KLab Inc.)
-- kbox (k8s base sandbox) với domain trykbox.com
+- klab (conflicts with KLab Inc.)
+- kbox (k8s base sandbox) with the domain trykbox.com
 
-## Quyết định
+## Decision
 
-Sản phẩm và CRD tên **kbox** (k8s base sandbox); API group **`kbox.trykbox.com`**. Domain công khai về sau là **trykbox.com** (chưa đăng ký tại thời điểm viết ADR này; chưa dùng ở Phase 1). Repo docs: `hungtran84/kbox-docs`.
+The product and CRD are named **kbox** (k8s base sandbox); the API group is **`kbox.trykbox.com`**. The future public domain is **trykbox.com** (not registered at the time of writing this ADR; not used in Phase 1). Docs repo: `hungtran84/kbox-docs`.
 
-## Hệ quả
+## Consequences
 
-**Tích cực**
+**Positive**
 
-- Tên ngắn, hợp CLI và CRD
-- Domain .com giá thấp (~9 đến 11 USD/năm)
+- Short name, suits CLI and CRD
+- Low-cost .com domain (~9 to 11 USD/year)
 
-**Tiêu cực và đánh đổi**
+**Negative and trade-offs**
 
-- Tên "kbox" phổ biến, tìm kiếm sẽ lẫn với các project và sản phẩm khác; kbox.com/.io/.sh/.dev không mua được hoặc đã có chủ
-- Chưa kiểm tra nhãn hiệu
+- The name "kbox" is common, so search results will mix with other projects and products; kbox.com/.io/.sh/.dev cannot be bought or are already taken
+- Trademark not checked yet
 
-## Liên quan
+## Related
 
-- [Tổng quan](../index.md)
+- [Overview](../index.md)

@@ -1,66 +1,66 @@
-# Tổng quan kiến trúc
+# Architecture overview
 
-Toàn bộ Platform (FE, BE, DB) và Lab Sandbox chạy chung trên một cụm K3s 3 node, dùng Cilium làm CNI và Ceph làm storage. Bài toán khó nhất của kbox không phải CRUD mà là **tốc độ khởi tạo, tự động thu hồi và cô lập bảo mật**.
+The entire platform (FE, BE, DB) and the lab sandboxes run together on a single 3-node K3s cluster, using Cilium as the CNI and Ceph as storage. The hardest problems for kbox are not CRUD but **provisioning speed, automatic reclamation and security isolation**.
 
-## 1. Yêu cầu và ràng buộc cốt lõi
+## 1. Core requirements and constraints
 
-| Chủ đề | Yêu cầu | Ghi chú |
+| Topic | Requirement | Notes |
 | --- | --- | --- |
-| Auth | Đăng nhập SSO Google và GitHub (OAuth2/OIDC), vào học ngay không cần mật khẩu | Phase 1 callback trỏ về localhost qua port-forward. Mỗi user có quota đồng thời (mặc định 1 lab đang chạy) và rate-limit để tránh spam tạo cluster |
-| Access | Chỉ expose một cổng vào duy nhất | Chỉ FE hoặc một Gateway (Nginx/BFF) là điểm vào. BE và Terminal Gateway là ClusterIP phía sau, định tuyến `/`, `/api`, `/ws` trên cùng một origin. Giai đoạn đầu không public, truy cập bằng `kubectl port-forward` |
-| Provision | Khởi tạo K8s cluster riêng trong vài giây, TTL 2 giờ | Khi user bấm Start Lab, hệ thống tạo một vCluster cô lập, nạp sẵn bài toán lỗi (Pod CrashLoopBackOff, sai Service selector, lỗi RBAC...) và mở Web Terminal. Mục tiêu dưới 15 giây |
-| Grading | Chấm bài tự động theo trạng thái thực tế | User sửa lỗi bằng kubectl rồi bấm Verify. Hệ thống kiểm tra trạng thái thật trong cluster (Pod Ready, Service trả 200, giữ nguyên constraint) thay vì chỉ kiểm tra lệnh đã gõ |
-| Isolation | Cô lập tuyệt đối với DB và Backend trên cùng cụm K3s | User có quyền cluster-admin trong lab nhưng không được nhìn thấy hay kết nối tới PostgreSQL, Redis, K3s host API, metadata IP hay lab của người khác. Đây là rủi ro cao nhất |
-| Cleanup | Thu hồi tài nguyên chắc chắn sau 2 giờ (hoặc khi idle 30 phút) | Dùng Kubernetes Operator (CRD LabSession) thay vì `setTimeout` trong Backend, để lab vẫn được dọn sạch kể cả khi API server restart |
+| Auth | SSO sign-in with Google and GitHub (OAuth2/OIDC), so users can start learning immediately without creating a password | In Phase 1 the callback points to localhost through port-forward. Each user has a concurrency quota (default 1 running lab) and rate limiting to prevent cluster-creation spam |
+| Access | Expose only a single entry point | Only the FE or a gateway (Nginx/BFF) is the entry point. The BE and Terminal Gateway are ClusterIP behind it, routing `/`, `/api`, `/ws` on the same origin. Not public in the early stage; access is via `kubectl port-forward` |
+| Provision | Provision a dedicated K8s cluster within seconds, TTL 2 hours | When a user clicks Start Lab, the system creates an isolated vCluster, preloads the broken scenario (Pod CrashLoopBackOff, wrong Service selector, RBAC error, etc.) and opens the web terminal. Target under 15 seconds |
+| Grading | Automatic grading based on actual state | The user fixes the issue with kubectl and clicks Verify. The system checks the real state in the cluster (Pod Ready, Service returns 200, constraints preserved) instead of only checking which commands were typed |
+| Isolation | Complete isolation from the DB and backend on the same K3s cluster | The user has cluster-admin inside the lab but must not be able to see or connect to PostgreSQL, Redis, the K3s host API, the metadata IP or other users' labs. This is the highest risk |
+| Cleanup | Reliable resource reclamation after 2 hours (or after 30 minutes idle) | Use a Kubernetes operator (LabSession CRD) to manage the lifecycle instead of `setTimeout` in the backend, so labs are still cleaned up even if the API server restarts |
 
-## 2. Chọn công nghệ tạo K8s cluster cho mỗi lab
+## 2. Choosing the technology that creates a K8s cluster per lab
 
-Đây là quyết định kiến trúc quan trọng nhất, quyết định trực tiếp tốc độ khởi tạo, số user đồng thời trên 3 node và mức độ an toàn. Chi tiết xem [ADR 0001](../adr/0001-vcluster-runtime.md).
+This is the most important architecture decision: it directly determines provisioning speed, the number of concurrent users on 3 nodes and the security level. See [ADR 0001](../adr/0001-vcluster-runtime.md) for details.
 
-| Phương án | Thời gian tạo | RAM overhead mỗi lab | Mức cô lập | Phạm vi bài lab | Đánh giá |
+| Option | Provisioning time | RAM overhead per lab | Isolation level | Supported lab scope | Assessment |
 | --- | --- | --- | --- | --- | --- |
-| **vCluster** (virtual K8s trên K3s) | 5 đến 15 giây (dưới 3 giây nếu có Warm Pool) | ~200 đến 350 MB | Namespace + CiliumNetworkPolicy + PSS restricted + Kyverno | ~90% lab K8s: Pod, Deployment, Service, Ingress, RBAC, Helm, ArgoCD, CRD | **Mặc định (Phase 1)** |
-| **KubeVirt** (VM KVM trên K3s) + K3s trong VM | 30 đến 90 giây | 2 đến 4 GB | Cô lập mức kernel/VM (mạnh nhất) | 100% lab, kể cả cấp Node: kubelet, systemd, nâng cấp etcd, CNI, Linux OS | **Phase 3** (disk VM trên Ceph RBD) |
-| KinD / K3d (Docker-in-Docker) | 20 đến 40 giây | 500 MB đến 1 GB | Cần privileged container (dễ thoát ra host) | Hầu hết lab K8s nhưng rất nguy hiểm trên cụm dùng chung DB | **Không dùng** |
+| **vCluster** (virtual K8s on K3s) | 5 to 15 seconds (under 3 seconds with the warm pool) | ~200 to 350 MB | Namespace + CiliumNetworkPolicy + PSS restricted + Kyverno | ~90% of K8s labs: Pod, Deployment, Service, Ingress, RBAC, Helm, ArgoCD, CRD | **Default (Phase 1)** |
+| **KubeVirt** (KVM VM on K3s) + K3s inside the VM | 30 to 90 seconds | 2 to 4 GB | Kernel/VM-level isolation (strongest) | 100% of labs, including node-level ones: kubelet, systemd, etcd upgrades, CNI, Linux OS | **Phase 3** (VM disks on Ceph RBD) |
+| KinD / K3d (Docker-in-Docker) | 20 to 40 seconds | 500 MB to 1 GB | Requires privileged containers (easy to escape to the host) | Most K8s labs, but very dangerous on a cluster shared with the DB | **Not used** |
 
-!!! tip "Chiến lược Hybrid"
-    vCluster là runtime mặc định cho mọi bài lab thao tác đối tượng Kubernetes (như tìm và sửa Pod lỗi). KubeVirt để Phase 3 cho bài lab sửa kubelet, nâng cấp cluster hoặc debug Linux kernel; chỉ cần thêm runtime thứ hai vào cùng CRD LabSession mà không phải đổi kiến trúc Frontend hay Backend. KinD/K3d bị loại hẳn vì cần privileged container.
+!!! tip "Hybrid strategy"
+    vCluster is the default runtime for every lab that works with Kubernetes objects (such as finding and fixing a broken Pod). KubeVirt is deferred to Phase 3 for labs about fixing kubelet, upgrading clusters or debugging the Linux kernel; it only requires adding a second runtime to the same LabSession CRD, without changing the frontend or backend architecture. KinD/K3d are ruled out entirely because they need privileged containers.
 
-## 3. Sơ đồ kiến trúc tổng thể
+## 3. Overall architecture diagram
 
-Gateway là điểm vào duy nhất, mọi dịch vụ khác là ClusterIP. Đường nét đứt là luồng phụ hoặc luồng kiểm tra.
+The gateway is the single entry point; every other service is ClusterIP. Dashed lines are secondary or verification flows.
 
 ```mermaid
 flowchart TB
-    user["User Browser<br/>http://localhost:8080 + xterm.js<br/>(Phase 1, qua port-forward)"]
+    user["User Browser<br/>http://localhost:8080 + xterm.js<br/>(Phase 1, via port-forward)"]
 
-    subgraph platform["Namespace platform (ClusterIP, PriorityClass cao)"]
-        gw["Gateway (Nginx / BFF)<br/>svc/gateway :80<br/>một origin: /, /api, /ws"]
+    subgraph platform["Namespace platform (ClusterIP, high PriorityClass)"]
+        gw["Gateway (Nginx / BFF)<br/>svc/gateway :80<br/>single origin: /, /api, /ws"]
         fe["Web Frontend<br/>Next.js, route /"]
         be["API & Auth Service<br/>Go + OIDC (Google/GitHub)<br/>route /api"]
         tgw["Terminal Gateway<br/>JWT check + WebSocket PTY proxy<br/>route /ws"]
         op["Lab Operator (Go)<br/>controller-runtime<br/>CRD LabSession, TTL 2h, idle 30m, Warm Pool"]
     end
 
-    subgraph data["Dữ liệu bền (Ceph RBD)"]
+    subgraph data["Persistent data (Ceph RBD)"]
         db[("CNPG PostgreSQL + Redis<br/>Users / Sessions / TTL / Queue")]
         reg["Local Registry Cache<br/>Harbor / Pull-Through"]
         ceph[("Ceph RBD StorageClass<br/>CNPG, Registry, KubeVirt Phase 3")]
     end
 
-    subgraph lab["Namespace lab-xxxx (mỗi lab một namespace, PriorityClass thấp)"]
+    subgraph lab["Namespace lab-xxxx (one namespace per lab, low PriorityClass)"]
         bastion["Lab Bastion Pod<br/>kubectl + k9s + vCluster kubeconfig"]
-        vc["vCluster Sandbox<br/>K3s API + Broken Pods<br/>emptyDir, không PVC"]
+        vc["vCluster Sandbox<br/>K3s API + Broken Pods<br/>emptyDir, no PVC"]
         grader["Grader Job<br/>verify Pod/Service state, Pass/Fail"]
     end
 
-    cilium["Cilium + Hubble<br/>CNI, CiliumNetworkPolicy,<br/>DNS proxy cho FQDN, quan sát flow"]
+    cilium["Cilium + Hubble<br/>CNI, CiliumNetworkPolicy,<br/>DNS proxy for FQDN, flow observability"]
 
     user -->|"kubectl port-forward 8080:80<br/>HTTP + ws://"| gw
     gw -->|"/"| fe
     gw -->|"/api (REST + OAuth callback)"| be
     gw -->|"/ws (Upgrade, heartbeat 20-30s)"| tgw
-    fe -.->|"Start / Verify Lab (qua gateway)"| be
+    fe -.->|"Start / Verify Lab (via gateway)"| be
     be -->|"Users & Sessions"| db
     db -->|"PVC (RBD)"| ceph
     reg -.->|"PVC (RBD)"| ceph
@@ -75,7 +75,7 @@ flowchart TB
     cilium -.->|"Default-deny egress + FQDN allowlist"| vc
 ```
 
-!!! note "Về nhóm hiển thị"
-    Các khung `subgraph` (platform, data, lab) là cách gom nhóm trực quan khi chuyển sang Mermaid. Thiết kế gốc chỉ có danh sách thành phần và cạnh, không có khái niệm nhóm; ranh giới namespace thật được mô tả ở [Mạng và bảo mật](networking-security.md).
+!!! note "About the grouping"
+    The `subgraph` boxes (platform, data, lab) are a visual grouping added when converting to Mermaid. The original design only had a list of components and edges, with no notion of groups; the real namespace boundaries are described in [Networking and security](networking-security.md).
 
-Vòng đời một lab (từ đăng nhập SSO tới khi tự huỷ) có sơ đồ tuần tự riêng ở [Vòng đời lab](../operator/lifecycle.md).
+The lifecycle of a lab (from SSO sign-in to automatic destruction) has its own sequence diagram in [Lab lifecycle](../operator/lifecycle.md).

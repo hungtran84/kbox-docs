@@ -1,43 +1,43 @@
-# ADR 0007: PriorityClass và ResourceQuota cho mỗi lab (2 CPU / 3Gi / 4Gi / 20 pods)
+# ADR 0007: PriorityClass and per-lab ResourceQuota (2 CPU / 3Gi / 4Gi / 20 pods)
 
-- **Trạng thái:** Accepted
-- **Ngày:** 2026-12-14
-- **Người quyết định:** Hưng Trần
+- **Status:** Accepted
+- **Date:** 2026-12-14
+- **Decided by:** Hưng Trần
 
-## Bối cảnh
+## Context
 
-Lab user có thể ăn hết RAM/CPU, làm OOMKilled DB hoặc treo control plane; fork-bomb, đào coin, kéo image làm đầy disk node.
+Lab users can consume all RAM/CPU, causing DB OOMKills or control plane hangs; fork bombs, crypto mining and image pulls can fill up node disks.
 
-## Các yếu tố quyết định
+## Decision drivers
 
-- Bảo vệ Platform (DB, BE) trước lab
-- Giới hạn mỗi lab và tổng vùng Sandbox
-- Ngăn lab tạo PVC trên Ceph
+- Protect the platform (DB, BE) from labs
+- Limit each lab and the whole sandbox pool
+- Prevent labs from creating PVCs on Ceph
 
-## Các phương án đã xét
+## Considered options
 
-- Không đặt quota, tin vào idle-destroy
+- No quota, rely on idle-destroy
 - ResourceQuota + LimitRange + PriorityClass
 
-## Quyết định
+## Decision
 
-Mỗi namespace lab có **ResourceQuota**: `limits.cpu: 2`, `limits.memory: 3Gi`, `limits.ephemeral-storage: 4Gi`, `pods: 20`, `persistentvolumeclaims: 0` (hiểu 2 CPU / 3Gi là **limits**), kèm LimitRange. PriorityClass **`lab-sandbox`** (value 1000, `preemptionPolicy: Never`) thấp hơn PriorityClass của Platform (`platform-critical`) để lab bị evict trước DB/BE. Namespace `platform` dùng PriorityClass cao và chạy HA trên cả 3 node. Tổng vùng Sandbox có ResourceQuota trần tối đa 75% tài nguyên cụm. Mỗi tài khoản 1 lab cùng lúc.
+Each lab namespace has a **ResourceQuota**: `limits.cpu: 2`, `limits.memory: 3Gi`, `limits.ephemeral-storage: 4Gi`, `pods: 20`, `persistentvolumeclaims: 0` (2 CPU / 3Gi are interpreted as **limits**), plus a LimitRange. The PriorityClass **`lab-sandbox`** (value 1000, `preemptionPolicy: Never`) is lower than the platform PriorityClass (`platform-critical`) so labs are evicted before the DB/BE. The `platform` namespace uses a high PriorityClass and runs HA across all 3 nodes. The whole sandbox pool has a ResourceQuota cap of at most 75% of cluster resources. Each account gets 1 lab at a time.
 
-## Hệ quả
+## Consequences
 
-**Tích cực**
+**Positive**
 
-- Lab bị evict trước Platform khi thiếu tài nguyên
-- Chặn PVC ngoài ý muốn trên Ceph
+- Labs are evicted before the platform under resource pressure
+- Unintended PVCs on Ceph are blocked
 
-**Tiêu cực và đánh đổi**
+**Negative and trade-offs**
 
-- Quota chỉ đặt limits nên Pod phải khai báo limits (hoặc có LimitRange mặc định)
-- Câu hỏi limits hay requests cần anh Hưng xác nhận, xem câu hỏi mở
-- Giá trị PriorityClass `platform-critical` chưa định nghĩa
+- The quota only sets limits, so pods must declare limits (or have a default LimitRange)
+- Whether these are limits or requests needs confirmation from Hưng Trần; see open questions
+- The value of the `platform-critical` PriorityClass is not defined
 
-## Liên quan
+## Related
 
-- [Mạng và bảo mật](../architecture/networking-security.md#priorityclass-va-resourcequota)
-- [Sức chứa](../architecture/capacity.md)
-- [Câu hỏi mở](../open-questions.md)
+- [Networking and security](../architecture/networking-security.md#priorityclass-and-resourcequota)
+- [Capacity](../architecture/capacity.md)
+- [Open questions](../open-questions.md)

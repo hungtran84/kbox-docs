@@ -1,39 +1,39 @@
-# ADR 0008: Pod Security Standards restricted kết hợp Kyverno
+# ADR 0008: Pod Security Standards restricted combined with Kyverno
 
-- **Trạng thái:** Accepted
-- **Ngày:** 2026-12-14
-- **Người quyết định:** Hưng Trần
+- **Status:** Accepted
+- **Date:** 2026-12-14
+- **Decided by:** Hưng Trần
 
-## Bối cảnh
+## Context
 
-Container escape từ Pod lab có thể chiếm quyền root trên node K3s dùng chung với DB.
+A container escape from a lab pod could gain root on a K3s node shared with the DB.
 
-## Các yếu tố quyết định
+## Decision drivers
 
-- Chặn các cấu hình nguy hiểm ngay từ admission
-- Phòng thủ nhiều lớp cùng CiliumNetworkPolicy
+- Block dangerous configurations at admission
+- Defense in depth together with CiliumNetworkPolicy
 
-## Các phương án đã xét
+## Considered options
 
-- Chỉ PSS restricted
-- PSS restricted + Kyverno policy
+- PSS restricted only
+- PSS restricted + Kyverno policies
 
-## Quyết định
+## Decision
 
-Ép **Pod Security Standards mức restricted** trên các namespace `lab-*` và dùng **Kyverno** chặn privileged, hostPath, hostNetwork, hostPID, allowPrivilegeEscalation và mount Docker/containerd socket. Bật ở Phase 2.
+Enforce **Pod Security Standards at the restricted level** on `lab-*` namespaces and use **Kyverno** to block privileged, hostPath, hostNetwork, hostPID, allowPrivilegeEscalation and mounting the Docker/containerd socket. Enabled in Phase 2.
 
-## Hệ quả
+## Consequences
 
-**Tích cực**
+**Positive**
 
-- Giảm mạnh nguy cơ container escape
+- Greatly reduces the risk of container escape
 
-**Tiêu cực và đánh đổi**
+**Negative and trade-offs**
 
-- Một số bài lab cần quyền cao hơn sẽ phải thiết kế lại hoặc chuyển sang runtime KubeVirt (Phase 3)
-- Shared kernel vẫn còn rủi ro zero-day; cân nhắc gVisor/Kata cho lab nhạy cảm
+- Some labs that need higher privileges will have to be redesigned or moved to the KubeVirt runtime (Phase 3)
+- The shared kernel still carries zero-day risk; consider gVisor/Kata for sensitive labs
 
-## Liên quan
+## Related
 
-- [Mạng và bảo mật](../architecture/networking-security.md)
-- [Lộ trình](../roadmap.md)
+- [Networking and security](../architecture/networking-security.md)
+- [Roadmap](../roadmap.md)

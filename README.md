@@ -1,39 +1,40 @@
 # kbox docs
 
-Tài liệu thiết kế, lộ trình và các quyết định kiến trúc (ADR) của **kbox** (k8s base sandbox): nền tảng lab Kubernetes thực hành, mỗi người dùng được cấp một cluster riêng trong khoảng 2 giờ để làm bài, ví dụ tìm và sửa một Pod bị lỗi.
+Design documentation, roadmap and architecture decision records (ADRs) for **kbox** (k8s base sandbox): a hands-on Kubernetes lab platform where each user gets a dedicated cluster for about 2 hours to work through a task, for example finding and fixing a broken Pod.
 
-- Tên sản phẩm, CRD: **kbox** (API group `kbox.trykbox.com`, kind `LabSession`)
-- Domain công khai về sau: **trykbox.com**
-- Ngôn ngữ tài liệu: tiếng Việt (code và YAML bằng tiếng Anh)
+- Product and CRD name: **kbox** (API group `kbox.trykbox.com`, kind `LabSession`)
+- Future public domain: **trykbox.com**
+- Documentation language: English (code and YAML in English)
+- Published site: https://hungtran84.github.io/kbox-docs/
 
-## Nội dung
+## Contents
 
-| Mục | Đường dẫn |
+| Section | Path |
 | --- | --- |
-| Tổng quan | `docs/index.md` |
-| Kiến trúc (overview, components, access mode, networking và security, storage, capacity) | `docs/architecture/` |
-| Operator (CRD LabSession, vòng đời lab) | `docs/operator/` |
-| Lộ trình 3 phase | `docs/roadmap.md` |
-| ADR (các quyết định đã chốt) | `docs/adr/` |
-| Câu hỏi mở | `docs/open-questions.md` |
+| Overview | `docs/index.md` |
+| Architecture (overview, components, access mode, networking and security, storage, capacity) | `docs/architecture/` |
+| Operator (LabSession CRD, lab lifecycle) | `docs/operator/` |
+| 3-phase roadmap | `docs/roadmap.md` |
+| ADRs (locked decisions) | `docs/adr/` |
+| Open questions | `docs/open-questions.md` |
 
-## Chạy local
+## Run locally
 
 ```bash
 python3 -m venv .venv
 source .venv/bin/activate
 pip install -r requirements.txt
 mkdocs serve            # http://127.0.0.1:8000
-mkdocs build --strict   # build kiểm tra, lỗi link hoặc cảnh báo sẽ làm fail
+mkdocs build --strict   # verification build, fails on broken links or warnings
 ```
 
 ## Deploy
 
-Workflow `.github/workflows/docs.yml` build bằng `mkdocs build --strict` rồi deploy lên GitHub Pages mỗi khi push lên `main`. Cần bật một lần: **Settings > Pages > Build and deployment > Source: GitHub Actions**.
+The `.github/workflows/docs.yml` workflow builds with `mkdocs build --strict` and deploys to GitHub Pages on every push to `main`. Enable it once: **Settings > Pages > Build and deployment > Source: GitHub Actions**.
 
-## Quy ước viết
+## Writing conventions
 
-- Tiếng Việt, văn xuôi ngắn gọn, không dùng dấu gạch ngang dài.
-- Sơ đồ viết bằng Mermaid (fence ```mermaid`).
-- Quyết định kiến trúc mới thì thêm một ADR theo mẫu MADR trong `docs/adr/` và cập nhật `docs/adr/index.md` cùng `mkdocs.yml`.
-- Nguồn gốc: nội dung ban đầu được chuyển từ Page "System Design: Nền tảng IT Lab K8s" (tên cũ của dự án là IT Lab / eLab).
+- English, concise prose, no long em dashes.
+- Diagrams are written in Mermaid (fence ```mermaid`).
+- For a new architecture decision, add an ADR following the MADR template in `docs/adr/` and update `docs/adr/index.md` and `mkdocs.yml`.
+- Origin: the initial content was ported from the original system design page of the IT Lab K8s platform (the project's former names were IT Lab / eLab).

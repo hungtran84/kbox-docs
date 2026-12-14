@@ -1,41 +1,41 @@
-# ADR 0009: Web Terminal đi qua Bastion Pod, xác thực bằng JWT
+# ADR 0009: Web terminal through a Bastion pod, authenticated with JWT
 
-- **Trạng thái:** Accepted
-- **Ngày:** 2026-12-14
-- **Người quyết định:** Hưng Trần
+- **Status:** Accepted
+- **Date:** 2026-12-14
+- **Decided by:** Hưng Trần
 
-## Bối cảnh
+## Context
 
-User cần terminal để dùng kubectl trong lab nhưng không được có quyền exec vào node K3s hay thấy Pod/Secret của user khác trên cụm host.
+Users need a terminal to use kubectl in the lab, but must not have exec access to K3s nodes or be able to see other users' Pods/Secrets on the host cluster.
 
-## Các yếu tố quyết định
+## Decision drivers
 
-- Không cấp quyền exec vào host
-- Xác thực quyền sở hữu lab
-- Chạy được qua port-forward và một origin
+- No exec access to the host
+- Verify lab ownership
+- Must work over port-forward and a single origin
 
-## Các phương án đã xét
+## Considered options
 
-- Exec trực tiếp vào Pod bằng API server của host
-- Bastion Pod mỗi lab + Terminal Gateway kiểm tra JWT
+- Exec directly into pods through the host API server
+- A Bastion pod per lab + a Terminal Gateway that validates JWT
 
-## Quyết định
+## Decision
 
-Mỗi lab có một **Bastion Pod** siêu nhẹ (kubectl, k9s) chứa đúng kubeconfig trỏ vào vCluster. **Terminal Gateway** (ClusterIP, sau gateway tại `/ws`) xác thực **JWT ngắn hạn** và ownership của `labSessionId` rồi mới mở PTY vào Bastion đó. CiliumNetworkPolicy chỉ cho Terminal Gateway vào Bastion (cổng agent PTY giả định 8022). WebSocket `ws://` ở Phase 1 với heartbeat 20 đến 30 giây.
+Each lab has one ultra-light **Bastion pod** (kubectl, k9s) that holds only a kubeconfig pointing to the vCluster. The **Terminal Gateway** (ClusterIP, behind the gateway at `/ws`) validates a **short-lived JWT** and ownership of `labSessionId` before opening a PTY into that Bastion. A CiliumNetworkPolicy only allows the Terminal Gateway to reach the Bastion (PTY agent port assumed to be 8022). WebSocket `ws://` in Phase 1 with a 20 to 30 second heartbeat.
 
-## Hệ quả
+## Consequences
 
-**Tích cực**
+**Positive**
 
-- User chỉ thấy vCluster của chính mình
-- Terminal Gateway không phải expose ra ngoài
+- Users only see their own vCluster
+- The Terminal Gateway does not have to be exposed externally
 
-**Tiêu cực và đánh đổi**
+**Negative and trade-offs**
 
-- Thêm một thành phần (Terminal Gateway) cần vận hành và bảo mật
-- Cần heartbeat để WebSocket sống qua port-forward và gateway
+- An additional component (Terminal Gateway) to operate and secure
+- A heartbeat is needed to keep the WebSocket alive through port-forward and the gateway
 
-## Liên quan
+## Related
 
-- [Vòng đời lab](../operator/lifecycle.md)
-- [Mạng và bảo mật](../architecture/networking-security.md)
+- [Lab lifecycle](../operator/lifecycle.md)
+- [Networking and security](../architecture/networking-security.md)

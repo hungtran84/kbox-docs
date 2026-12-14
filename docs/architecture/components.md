@@ -1,53 +1,53 @@
-# Thành phần và tech stack
+# Components and tech stack
 
-## Danh sách thành phần
+## Component list
 
-| Thành phần | Vai trò | Kiểu Service | Route |
+| Component | Role | Service type | Route |
 | --- | --- | --- | --- |
-| Gateway (Nginx hoặc BFF) | Điểm vào duy nhất, proxy sang FE, BE, Terminal Gateway | ClusterIP (`svc/gateway` :80) | `/`, `/api`, `/ws` |
-| Web Frontend | Next.js, giao diện 2 cột (đề bài + terminal) | ClusterIP | `/` |
-| API & Auth Service | Go + OIDC (Google/GitHub), REST, kiểm tra quota, tạo LabSession | ClusterIP | `/api` |
-| Terminal Gateway | Kiểm tra JWT + ownership, WebSocket PTY proxy vào Bastion | ClusterIP | `/ws` |
-| Lab Operator (Go) | controller-runtime, reconcile CRD LabSession, TTL, idle, Warm Pool | không expose | không có |
-| CNPG PostgreSQL + Redis | Users, sessions, kết quả lab, TTL, queue, rate-limit, khoá phân tán | ClusterIP | không có |
-| Local Registry Cache | Harbor hoặc Pull-Through Cache, lưu trên Ceph | ClusterIP | không có |
-| Cilium + Hubble | CNI, CiliumNetworkPolicy, DNS proxy cho FQDN, quan sát flow | Hubble relay/UI chỉ ClusterIP | không có |
-| Lab Bastion Pod | Pod nhẹ chứa kubectl, k9s và kubeconfig trỏ vào vCluster | không expose | không có |
-| vCluster Sandbox | Cluster ảo cô lập, K3s API + Pod lỗi, dùng emptyDir | không expose | không có |
-| Grader Job | Kiểm tra trạng thái Pod/Service, trả Pass/Fail | Job | không có |
+| Gateway (Nginx or BFF) | Single entry point, proxies to the FE, BE and Terminal Gateway | ClusterIP (`svc/gateway` :80) | `/`, `/api`, `/ws` |
+| Web Frontend | Next.js, two-column layout (instructions + terminal) | ClusterIP | `/` |
+| API & Auth Service | Go + OIDC (Google/GitHub), REST, quota checks, creates LabSession | ClusterIP | `/api` |
+| Terminal Gateway | Checks JWT + ownership, WebSocket PTY proxy into the Bastion | ClusterIP | `/ws` |
+| Lab Operator (Go) | controller-runtime, reconciles the LabSession CRD, TTL, idle, warm pool | not exposed | none |
+| CNPG PostgreSQL + Redis | Users, sessions, lab results, TTL, queue, rate limiting, distributed locks | ClusterIP | none |
+| Local Registry Cache | Harbor or pull-through cache, stored on Ceph | ClusterIP | none |
+| Cilium + Hubble | CNI, CiliumNetworkPolicy, DNS proxy for FQDN, flow observability | Hubble relay/UI ClusterIP only | none |
+| Lab Bastion Pod | Lightweight pod with kubectl, k9s and a kubeconfig pointing to the vCluster | not exposed | none |
+| vCluster Sandbox | Isolated virtual cluster, K3s API + broken Pods, uses emptyDir | not exposed | none |
+| Grader Job | Checks Pod/Service state, returns Pass/Fail | Job | none |
 
-Hubble UI chỉ truy cập bằng port-forward riêng, không đi qua gateway.
+Hubble UI is only reachable through its own port-forward, not through the gateway.
 
 ## Tech stack
 
-| Thành phần | Công nghệ đề xuất | Lý do chọn |
+| Component | Proposed technology | Rationale |
 | --- | --- | --- |
-| Frontend & Terminal UI | Next.js + xterm.js + Tailwind | Giao diện chia 2 cột (đề bài + terminal), kết nối WebSocket mượt qua `/ws` cùng origin |
-| Gateway / BFF | Nginx hoặc BFF Go/Next.js, Service `gateway` ClusterIP | Một điểm vào duy nhất, định tuyến `/`, `/api`, `/ws` trên một origin; sau này gắn Tailscale hoặc Ingress vào đây |
-| Auth / SSO | Auth.js hoặc OIDC trực tiếp trong Go (hoặc Keycloak sau này) | MVP chỉ cần Google + GitHub nên xử lý OIDC thẳng trong Backend cho nhẹ RAM; chuyển sang Keycloak khi cần SAML/RBAC phức tạp |
-| Backend & Lab Operator | Go (REST/WS API + controller-runtime) | Cùng hệ sinh thái client-go, Operator quản lý CRD LabSession gọn nhẹ, bền khi reconcile TTL 2 giờ và idle 30 phút |
-| Database & State | PostgreSQL (CloudNativePG) trên Ceph RBD + Redis | CNPG tự quản HA/backup; Redis lo rate-limit, trạng thái realtime và khoá phân tán chống user bấm Start 2 lần |
-| Mạng & quan sát | Cilium + Hubble | CiliumNetworkPolicy, DNS proxy cho FQDN allowlist, quan sát flow giữa các namespace |
-| Lab Definition (nội dung) | Git repo dạng YAML (`setup.yaml` + `instructions.md` + `verify.sh`) | Thêm bài lab mới chỉ cần push thư mục YAML, không cần build lại Backend |
-| Tối ưu tốc độ (dưới 3 giây) | Warm Pool Controller | Duy trì sẵn 3 đến 5 vCluster trống ở trạng thái standby; khi user bấm Start chỉ cần gán userId và inject manifest lỗi |
+| Frontend & terminal UI | Next.js + xterm.js + Tailwind | Two-column layout (instructions + terminal), smooth WebSocket connection over the same-origin `/ws` |
+| Gateway / BFF | Nginx or a Go/Next.js BFF, `gateway` Service as ClusterIP | A single entry point, routing `/`, `/api`, `/ws` on one origin; Tailscale or Ingress can be attached here later |
+| Auth / SSO | Auth.js or OIDC directly in Go (or Keycloak later) | The MVP only needs Google + GitHub, so handling OIDC directly in the backend keeps RAM low; move to Keycloak when SAML/complex RBAC is needed |
+| Backend & Lab Operator | Go (REST/WS API + controller-runtime) | Same client-go ecosystem; the operator manages the LabSession CRD in a lightweight way and reconciles the 2-hour TTL and 30-minute idle timeout reliably |
+| Database & state | PostgreSQL (CloudNativePG) on Ceph RBD + Redis | CNPG manages HA/backup itself; Redis handles rate limiting, realtime state and a distributed lock that prevents a user from clicking Start twice |
+| Networking & observability | Cilium + Hubble | CiliumNetworkPolicy, DNS proxy for the FQDN allowlist, flow visibility between namespaces |
+| Lab definition (content) | YAML in a Git repo (`setup.yaml` + `instructions.md` + `verify.sh`) | Adding a new lab only requires pushing a YAML folder, no backend rebuild |
+| Speed optimization (under 3 seconds) | Warm Pool Controller | Keeps 3 to 5 empty vClusters on standby; when the user clicks Start it only needs to assign the userId and inject the broken manifest |
 
-!!! note "OIDC: Go hay Auth.js"
-    Hai lựa chọn đều nằm trong quyết định đã chốt (xem [ADR 0010](../adr/0010-tech-stack.md)). Mặc định nghiêng về OIDC trực tiếp trong Go để nhẹ RAM; Auth.js phù hợp nếu muốn để Next.js lo phiên đăng nhập. Cả hai dùng chung callback `/api/auth/callback/{github,google}` trên cùng origin.
+!!! note "OIDC: Go or Auth.js"
+    Both options are part of the locked decision (see [ADR 0010](../adr/0010-tech-stack.md)). The default leans toward OIDC directly in Go to keep RAM low; Auth.js fits if you want Next.js to handle login sessions. Both use the same `/api/auth/callback/{github,google}` callback on the same origin.
 
-## Nội dung bài lab
+## Lab content
 
-Mỗi bài lab là một thư mục trong Git:
+Each lab is a folder in Git:
 
 ```text
 labs/
   k8s-debug-crashloop-01/
-    setup.yaml        # manifest lỗi được inject vào vCluster
-    instructions.md   # đề bài hiển thị ở cột trái
-    verify.sh         # script chấm bài theo trạng thái thật
+    setup.yaml        # broken manifest injected into the vCluster
+    instructions.md   # task shown in the left column
+    verify.sh         # grading script based on actual state
 ```
 
-`labId` trong [LabSession](../operator/labsession-crd.md) trỏ tới tên thư mục này. Các bài lab đầu tiên (Phase 1): CrashLoopBackOff, ImagePullBackOff, OOMKilled, sai Service selector.
+`labId` in [LabSession](../operator/labsession-crd.md) refers to this folder name. The first labs (Phase 1): CrashLoopBackOff, ImagePullBackOff, OOMKilled, wrong Service selector.
 
-## Warm Pool
+## Warm pool
 
-Warm Pool Controller giữ sẵn 3 đến 5 vCluster trống. Khi user bấm Start, Operator gán userId, inject manifest lỗi và tạo Bastion, nên thời gian khởi tạo giảm từ 10 đến 15 giây xuống dưới 3 giây. Chi phí chỉ khoảng 1 đến 1,75GB RAM cho 5 vCluster standby (xem [Sức chứa](capacity.md)).
+The Warm Pool Controller keeps 3 to 5 empty vClusters ready. When a user clicks Start, the operator assigns the userId, injects the broken manifest and creates the Bastion, which cuts provisioning time from 10 to 15 seconds to under 3 seconds. The cost is only about 1 to 1.75GB of RAM for 5 standby vClusters (see [Capacity](capacity.md)).

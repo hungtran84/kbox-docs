@@ -1,41 +1,41 @@
-# ADR 0005: Lab dùng emptyDir, Ceph chỉ cho CNPG, registry và KubeVirt
+# ADR 0005: Labs use emptyDir, Ceph only for CNPG, registry and KubeVirt
 
-- **Trạng thái:** Accepted
-- **Ngày:** 2026-12-14
-- **Người quyết định:** Hưng Trần
+- **Status:** Accepted
+- **Date:** 2026-12-14
+- **Decided by:** Hưng Trần
 
-## Bối cảnh
+## Context
 
-Có thể có 80 đến 120 lab chạy đồng thời, mỗi lab sống tối đa 2 giờ. Ceph là storage của cụm.
+There may be 80 to 120 concurrent labs, each living at most 2 hours. Ceph is the cluster storage.
 
-## Các yếu tố quyết định
+## Decision drivers
 
-- Tránh tạo/xoá hàng trăm PVC ngắn hạn trên Ceph
-- Giảm độ trễ provisioning
-- Dữ liệu platform vẫn cần bền
+- Avoid creating/deleting hundreds of short-lived PVCs on Ceph
+- Reduce provisioning latency
+- Platform data still needs to be durable
 
-## Các phương án đã xét
+## Considered options
 
-- Mỗi lab một PVC Ceph
-- emptyDir cho lab, Ceph cho dữ liệu bền của platform
+- One Ceph PVC per lab
+- emptyDir for labs, Ceph for persistent platform data
 
-## Quyết định
+## Decision
 
-vCluster của mỗi lab dùng **emptyDir**, không cấp Ceph PVC; ResourceQuota đặt `persistentvolumeclaims: "0"`. **Ceph RBD** dùng cho CNPG PostgreSQL, registry/pull-through cache và KubeVirt VM disk (Phase 3). Redis: emptyDir hoặc PVC nhỏ, chưa chốt.
+The vCluster of each lab uses **emptyDir** and gets no Ceph PVC; the ResourceQuota sets `persistentvolumeclaims: "0"`. **Ceph RBD** is used for CNPG PostgreSQL, the registry/pull-through cache and KubeVirt VM disks (Phase 3). Redis: emptyDir or a small PVC, not decided.
 
-## Hệ quả
+## Consequences
 
-**Tích cực**
+**Positive**
 
-- Thu hồi lab chỉ cần xoá Namespace
-- Ceph không bị quá tải bởi volume ngắn hạn
+- Cleaning up a lab only requires deleting the Namespace
+- Ceph is not overloaded by short-lived volumes
 
-**Tiêu cực và đánh đổi**
+**Negative and trade-offs**
 
-- Pod control plane vCluster bị reschedule thì mất toàn bộ state lab, cần hiển thị rõ trên UI
-- emptyDir và log nằm trên disk cục bộ của node, có thể đầy; cần imageGC chặt và giới hạn ephemeral-storage
+- If the vCluster control plane pod is rescheduled, the entire lab state is lost; this should be made clear in the UI
+- emptyDir and logs live on the node's local disk, which can fill up; tight imageGC and ephemeral-storage limits are needed
 
-## Liên quan
+## Related
 
-- [Lưu trữ](../architecture/storage.md)
-- [Sức chứa](../architecture/capacity.md)
+- [Storage](../architecture/storage.md)
+- [Capacity](../architecture/capacity.md)
